@@ -17,12 +17,14 @@ var SPEC_STOP={
   lat:['緯度','lat','latitude'],
   lon:['経度','lng','lon','longitude'],
   w:['荷量','荷量(kg)','重量','重量(kg)','数量','kg','荷物重量'],
+  temp:['温度帯','温度','温度管理','配送温度帯','品温'],
   svc:['荷降ろし時間','荷降ろし時間(分)','作業時間','作業時間(分)','荷卸し時間','荷卸時間','荷降ろし']
 };
 var SPEC_VEH={
   vname:['車両名','車両','号車','車番'],
   cap:['積載量','積載量(kg)','最大積載量','積載(kg)','積載'],
   driver:['ドライバー名','ドライバー','運転者','乗務員'],
+  vtemp:['温度帯','温度管理','冷凍冷蔵','架装','車種区分'],
   kmcost:['距離あたり費用','距離あたり費用(円/km)','円/km','km単価','費用']
 };
 function canon(h){return String(h==null?'':h).replace(/[\s　]/g,'').replace(/（/g,'(').replace(/）/g,')').toLowerCase()}
@@ -68,6 +70,7 @@ function validPos(lat,lon){
   if(lat>100&&lon<100){var t=lat;lat=lon;lon=t}
   return lat>=20&&lat<=46&&lon>=122&&lon<=154?{lat:lat,lon:lon}:null;
 }
+function parseTemp(v){var t=String(v==null?'':v);if(/冷凍|フローズン|frozen/i.test(t))return 2;if(/冷蔵|チルド|定温|chill|cool/i.test(t))return 1;return 0}
 function cell(r,cols,k){return cols[k]===undefined?'':r[cols[k]]}
 
 function rowsToStops(rows,info){
@@ -80,7 +83,7 @@ function rowsToStops(rows,info){
     var pos=validPos(num(cell(r,c,'lat')),num(cell(r,c,'lon')));
     var t0=parseTime(cell(r,c,'tw0')),t1=parseTime(cell(r,c,'tw1'));
     if(t0==null&&t1==null){var rg=parseRange(cell(r,c,'tw'));if(rg){t0=rg[0];t1=rg[1]}}
-    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,msgs:[]});
+    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),temp:parseTemp(cell(r,c,'temp')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,msgs:[]});
   }
   return out;
 }
@@ -92,7 +95,7 @@ function rowsToVehicles(rows,info){
     var cap=num(cell(r,c,'cap'));if(cap==null)continue;
     if(cap<=30)cap=cap*1000;
     var k=num(cell(r,c,'kmcost'));
-    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||(cap>=3000?CFG.km4:CFG.km2)});
+    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,temp:parseTemp(cell(r,c,'vtemp')),driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||((cap>=3000?CFG.km4:CFG.km2)+tempCost(parseTemp(cell(r,c,'vtemp'))))});
   }
   return out;
 }
@@ -179,13 +182,13 @@ function twText(it){
 function showPreview(){
   var p=pending,okN=p.stops.filter(function(x){return x.ok}).length,ng=p.stops.length-okN;
   var h='<div class="card" style="margin-top:6px"><h2>読み取り結果<small>配送先 '+p.stops.length+'件'+(p.veh.length?'・車両 '+p.veh.length+'台':'')+'</small></h2>'+
-   '<div class="tblwrap"><table><thead><tr><th class="r">#</th><th>届け先</th><th>住所</th><th class="r">荷量</th><th>時間指定</th><th>位置</th><th>状態</th></tr></thead><tbody>';
+   '<div class="tblwrap"><table><thead><tr><th class="r">#</th><th>届け先</th><th>住所</th><th class="r">荷量</th><th>温度帯</th><th>時間指定</th><th>位置</th><th>状態</th></tr></thead><tbody>';
   p.stops.forEach(function(it,i){
     var st=it.ok?(it.msgs.length?'<span class="warn">'+esc(it.msgs.join(' / '))+'</span>':'<span class="good">OK</span>'):'<span class="bad">'+esc(it.msgs.join(' / '))+'（この行は使いません）</span>';
-    h+='<tr><td class="r">'+(i+1)+'</td><td class="name">'+esc(it.name)+'</td><td class="name">'+esc(it.addr)+'</td><td class="r">'+(it.w!=null?it.w+'kg':'')+'</td><td>'+twText(it)+'</td><td class="name">'+(it.pos?esc(it.posNote||(it.pos.lat.toFixed(4)+', '+it.pos.lon.toFixed(4))):'')+'</td><td class="name">'+st+'</td></tr>';
+    h+='<tr><td class="r">'+(i+1)+'</td><td class="name">'+esc(it.name)+'</td><td class="name">'+esc(it.addr)+'</td><td class="r">'+(it.w!=null?it.w+'kg':'')+'</td><td>'+tempLabel(it.temp||0,false)+'</td><td>'+twText(it)+'</td><td class="name">'+(it.pos?esc(it.posNote||(it.pos.lat.toFixed(4)+', '+it.pos.lon.toFixed(4))):'')+'</td><td class="name">'+st+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  if(p.veh.length)h+='<p class="small">車両：'+p.veh.map(function(v){return esc(v.name)+'('+v.cap+'kg)'}).join('、')+'</p>';
+  if(p.veh.length)h+='<p class="small">車両：'+p.veh.map(function(v){return esc(v.name)+'('+v.cap+'kg'+(v.temp?'・'+TEMP[v.temp]:'')+')'}).join('、')+'</p>';
   h+='<p><button type="button" id="imp-go" class="primary"'+(okN?'':' disabled')+'>'+okN+'件で配車する</button> <button type="button" id="imp-cancel">やめる</button>'+(ng?' <span class="bad small">'+ng+'件は使えません</span>':'')+'</p></div>';
   $('imp-result').innerHTML=h;
 }
@@ -202,15 +205,21 @@ async function applyImport(){
     var stops=[{id:0,name:dname,lat:depot.lat,lon:depot.lon}],id=0;
     p.stops.filter(function(x){return x.ok}).forEach(function(it){id++;
       var svc=it.svc>0?it.svc:autoSvc(it.w);
-      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,svc:svc,svcAuto:!(it.svc>0),tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1});
+      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,temp:it.temp||0,svc:svc,svcAuto:!(it.svc>0),tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1});
     });
-    var total=stops.reduce(function(s,x){return s+(x.w||0)},0),V=[];
-    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
+    var V=[],wT=[0,0,0];
+    stops.forEach(function(x,k){if(k)wT[x.temp||0]+=x.w});
+    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',temp:v.temp||0,cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
     else{
-      var n4=num($('n4').value),n2=num($('n2').value);
-      if(n4==null&&n2==null){n4=Math.max(1,Math.ceil(total*1.3/CFG.cap4));n2=Math.ceil(n4/2)}
-      n4=n4||0;n2=n2||0;
-      for(var i=0;i<n4+n2;i++)V.push(mkVehicle(i,i<n4));
+      var n4=num($('n4').value),n2=num($('n2').value),nc=num($('n-c').value),nf=num($('n-f').value),cap=CFG.cap4;
+      if(nf==null)nf=wT[2]>0?Math.ceil((wT[2]+(CFG.mix?wT[1]:0))*1.3/cap):0;
+      if(nc==null)nc=wT[1]>0&&!(CFG.mix&&nf>0)?Math.ceil(wT[1]*1.3/cap):0;
+      if(n4==null&&n2==null){n4=wT[0]>0?Math.max(1,Math.ceil(wT[0]*1.3/cap)):0;n2=Math.ceil(n4/2)}
+      n4=n4||0;n2=n2||0;var k=0,q;
+      for(q=0;q<n4;q++)V.push(mkVehicle(k++,true,0));
+      for(q=0;q<nc;q++)V.push(mkVehicle(k++,true,1));
+      for(q=0;q<nf;q++)V.push(mkVehicle(k++,true,2));
+      for(q=0;q<n2;q++)V.push(mkVehicle(k++,false,0));
     }
     if(!V.length){status('車両が0台です。台数を入れてください。','err');if(btn)btn.disabled=false;return}
     readOpt();
@@ -232,13 +241,13 @@ function download(name,text,type){
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
 }
 $('tpl-stop').addEventListener('click',function(){
-  download('配送先ひな形.csv','﻿届け先名,住所,緯度,経度,荷量(kg),荷降ろし時間(分),時間指定開始,時間指定終了\n'+
-   '越谷食品卸,埼玉県越谷市南越谷1-11-4,,,650,20,09:00,12:00\n'+
-   '柏スーパー,千葉県柏市柏4-5-6,,,420,15,10:00,13:00\n'+
-   '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,\n');
+  download('配送先ひな形.csv','﻿届け先名,住所,緯度,経度,荷量(kg),荷降ろし時間(分),時間指定開始,時間指定終了,温度帯\n'+
+   '越谷食品卸,埼玉県越谷市南越谷1-11-4,,,650,20,09:00,12:00,冷蔵\n'+
+   '柏スーパー,千葉県柏市柏4-5-6,,,420,15,10:00,13:00,常温\n'+
+   '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,,冷凍\n');
 });
 $('tpl-veh').addEventListener('click',function(){
-  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km)\n1号車,4000,山田,38\n2号車,4000,佐藤,38\n3号車,2000,鈴木,28\n');
+  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km),温度帯\n1号車,4000,山田,38,常温\n2号車,4000,佐藤,46,冷蔵\n3号車,2000,鈴木,53,冷凍\n');
 });
 
 /* ---------- Gemini（注文書の画像） ---------- */
@@ -302,13 +311,13 @@ async function filePart(f){
   return {inlineData:{mimeType:f.type||'application/pdf',data:await readBase64(f)}};
 }
 var PROMPT='これは運送会社への配送依頼書（注文書・FAX・メモなど）です。書かれている配送先をすべて読み取り、次の形のJSON配列だけを返してください。\n'+
- '[{"name":"届け先名","address":"住所（都道府県から。読み取れた範囲）","weight_kg":荷量をkgの数値（不明ならnull）,"tw_start":"時間指定の開始 HH:MM（なければnull）","tw_end":"時間指定の終了 HH:MM（なければnull）"}]\n'+
+ '[{"name":"届け先名","address":"住所（都道府県から。読み取れた範囲）","weight_kg":荷量をkgの数値（不明ならnull）,"tw_start":"時間指定の開始 HH:MM（なければnull）","tw_end":"時間指定の終了 HH:MM（なければnull）","temp":"常温・冷蔵・冷凍のどれか（書類に書かれている場合のみ。なければnull）"}]\n'+
  '読み取れない項目はnullにして、推測で補わないでください。トンやケースなどkg以外の単位は、書かれている数値と単位をそのまま使わず、kgに換算できるときだけ換算してください。';
 function parseGeminiJson(text){
   var t=text.trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim(),j=JSON.parse(t);
   if(!Array.isArray(j)){var k=Object.keys(j).find(function(x){return Array.isArray(j[x])});j=k?j[k]:[]}
   return j.map(function(o){return {name:String(o.name||'').trim()||String(o.address||'').slice(0,14),addr:String(o.address||'').trim(),pos:null,
-    w:num(o.weight_kg),svc:null,tw0:parseTime(o.tw_start),tw1:parseTime(o.tw_end),msgs:[]}}).filter(function(o){return o.name||o.addr});
+    w:num(o.weight_kg),temp:parseTemp(o.temp),svc:null,tw0:parseTime(o.tw_start),tw1:parseTime(o.tw_end),msgs:[]}}).filter(function(o){return o.name||o.addr});
 }
 async function processImages(files){
   var key=$('g-key').value.trim();
@@ -340,21 +349,21 @@ async function drawSample(){
   c.fillStyle='#fffef8';c.fillRect(0,0,900,760);c.strokeStyle='#333';c.lineWidth=2;c.strokeRect(20,20,860,720);
   c.fillStyle='#111';c.font='bold 34px '+F;c.fillText('配 送 依 頼 書',320,80);
   c.font='18px '+F;c.fillText('令和8年12月3日',680,120);c.fillText('株式会社サンプル商事（架空）　御中',40,120);
-  var rows=[['届け先','住所','荷量','時間指定'],
-   ['越谷食品卸','埼玉県越谷市南越谷1-11-4','650kg','9:00〜12:00'],
-   ['柏スーパー','千葉県柏市柏4-5-6','420kg','10:00〜13:00'],
-   ['船橋建材ショップ','千葉県船橋市本町2-3-4','900kg','13:00〜17:00'],
-   ['板橋スーパー本店','東京都板橋区板橋2-1-1','380kg','9:00〜11:00'],
-   ['練馬資材センター','東京都練馬区豊玉北5-2-1','720kg','指定なし'],
-   ['川口工場','埼玉県川口市栄町3-2-1','540kg','14:00〜17:00']];
-  var xs=[40,250,590,700,860],y=150,rh=70;
+  var rows=[['届け先','住所','荷量','時間指定','温度帯'],
+   ['越谷食品卸','埼玉県越谷市南越谷1-11-4','650kg','9:00〜12:00','冷蔵'],
+   ['柏スーパー','千葉県柏市柏4-5-6','420kg','10:00〜13:00','常温'],
+   ['船橋建材ショップ','千葉県船橋市本町2-3-4','900kg','13:00〜17:00','常温'],
+   ['板橋スーパー本店','東京都板橋区板橋2-1-1','380kg','9:00〜11:00','冷凍'],
+   ['練馬資材センター','東京都練馬区豊玉北5-2-1','720kg','指定なし','常温'],
+   ['川口工場','埼玉県川口市栄町3-2-1','540kg','14:00〜17:00','常温']];
+  var xs=[40,215,500,590,740,860],y=150,rh=70;
   rows.forEach(function(r,i){
     c.strokeRect(40,y+i*rh,820,rh);
     if(i===0){c.fillStyle='#e8eef5';c.fillRect(41,y+1,818,rh-2)}
-    c.fillStyle='#111';c.font=(i?'20px ':'bold 20px ')+F;
+    c.fillStyle='#111';c.font=(i?'18px ':'bold 18px ')+F;
     r.forEach(function(t,k){c.fillText(t,xs[k]+8,y+i*rh+42)});
   });
-  xs.slice(1,4).forEach(function(x){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+rows.length*rh);c.stroke()});
+  xs.slice(1,5).forEach(function(x){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+rows.length*rh);c.stroke()});
   c.font='16px '+F;c.fillStyle='#555';c.fillText('※このページは試用のための架空の書類です。',40,720);
 }
 $('smp-make').addEventListener('click',async function(){$('smp-box').hidden=false;await drawSample()});

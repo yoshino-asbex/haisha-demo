@@ -119,6 +119,9 @@ body{margin:0}
 .cfg-grid legend{font-size:12px;color:var(--muted);padding:0 4px}
 .cfg-grid input{width:100%}
 input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}
+.tchip{font-size:11px;padding:0 6px;border-radius:4px;font-weight:700}
+.t1{background:color-mix(in srgb,#06b6d4 24%,transparent)}
+.t2{background:color-mix(in srgb,#2563eb 30%,transparent)}
 </style>
 </head>
 <body>
@@ -150,6 +153,8 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
         <div class="field grow"><label for="dp-addr">出発地の住所</label><input id="dp-addr" type="text" value="埼玉県草加市旭町"></div>
         <div class="field"><label for="n4">4t車の台数</label><input id="n4" type="number" min="0" max="30" placeholder="自動"></div>
         <div class="field"><label for="n2">2t車の台数</label><input id="n2" type="number" min="0" max="30" placeholder="自動"></div>
+        <div class="field"><label for="n-c">冷蔵車(4t)の台数</label><input id="n-c" type="number" min="0" max="30" placeholder="自動"></div>
+        <div class="field"><label for="n-f">冷凍車(4t)の台数</label><input id="n-f" type="number" min="0" max="30" placeholder="自動"></div>
         <div class="field"><label for="w-def">荷量が空の行の仮の荷量(kg)</label><input id="w-def" type="number" min="0" value="200"></div>
       </div>
       <p class="mut small">台数を空にすると、荷量の合計から必要な台数を仮に決めます。車両一覧を取り込んだ場合は、その内容を使います。</p>
@@ -162,7 +167,7 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
         <p class="small">配送先の表（と、あれば車両の表）を選びます。1つのExcelに「配送先」「車両」のシートがあれば、両方読み取ります。</p>
         <input id="f-in" type="file" accept=".xlsx,.xls,.csv,.txt" multiple>
         <p class="small"><button type="button" id="tpl-stop">配送先のひな形（CSV）</button> <button type="button" id="tpl-veh">車両のひな形（CSV）</button></p>
-        <p class="small mut">列名の例：届け先名、住所、緯度、経度、荷量(kg)、荷降ろし時間(分)、時間指定開始、時間指定終了。住所だけでも、緯度経度を自動で調べます。</p>
+        <p class="small mut">列名の例：届け先名、住所、緯度、経度、荷量(kg)、荷降ろし時間(分)、時間指定開始、時間指定終了、温度帯（常温・冷蔵・冷凍）。住所だけでも、緯度経度を自動で調べます。</p>
       </div>
       <div class="pane" id="p-paste" hidden>
         <p class="small">Excelで見出し行ごと範囲をコピーして、ここに貼り付けます。</p>
@@ -210,10 +215,13 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
           <div class="field"><label for="c-km2">2t車の費用(円/km)</label><input id="c-km2" type="number" min="0" max="500" step="1"></div>
           <div class="field"><label for="c-wage">人件費(円/時間)</label><input id="c-wage" type="number" min="0" max="20000" step="100"></div>
           <div class="field"><label for="c-fixed">車両ごとの固定費(円/日)</label><input id="c-fixed" type="number" min="0" max="100000" step="500"></div>
+          <div class="field"><label for="c-kmcool">冷蔵車の追加費用(円/km)</label><input id="c-kmcool" type="number" min="0" max="500" step="1"></div>
+          <div class="field"><label for="c-kmfro">冷凍車の追加費用(円/km)</label><input id="c-kmfro" type="number" min="0" max="500" step="1"></div>
         </fieldset>
         <fieldset><legend>車両（台数を自動で決めるとき）</legend>
           <div class="field"><label for="c-cap4">4t車の積載量(kg)</label><input id="c-cap4" type="number" min="100" max="30000" step="100"></div>
           <div class="field"><label for="c-cap2">2t車の積載量(kg)</label><input id="c-cap2" type="number" min="100" max="30000" step="100"></div>
+          <div class="field"><label for="c-mix">冷凍・冷蔵車に、温度帯の低くない荷も積む</label><select id="c-mix"><option value="1">積む（冷凍車は冷蔵・常温も運べる）</option><option value="0">積まない（自分の温度帯だけ）</option></select></div>
         </fieldset>
       </div>
       <p class="small mut">運行開始時刻と拘束時間の上限は、画面上部で選べます。車両ごとの積載量や費用は、車両の表を取り込むと個別に設定できます。</p>
@@ -251,20 +259,20 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
 var SPEED=28, ROAD=1.3, LOAD_MIN=30, LUNCH_MIN=60, LUNCH_FROM=690, BREAK_MIN=30, CONT_MAX=240, MAX_DRIVE=540;
 var FIXED=3000, WAGE=2200;
 /* ===== 計算条件（お客様が変更できる設定） ===== */
-var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000};
+var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000,kmCool:8,kmFro:15,mix:1};
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
 function applyCfg(){SPEED=CFG.speed;ROAD=CFG.road;LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
-function mkVehicle(i,big){return {idx:i,name:(i+1)+'号車',cls:big?'4t':'2t',cap:big?CFG.cap4:CFG.cap2,kmCost:big?CFG.km4:CFG.km2,driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big}}
+function mkVehicle(i,big,temp){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:big?'4t':'2t',temp:temp,cap:big?CFG.cap4:CFG.cap2,kmCost:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big}}
 function loadCfg(){try{var j=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(j)Object.keys(CFG0).forEach(function(k){if(typeof j[k]==='number'&&isFinite(j[k]))CFG[k]=j[k]})}catch(e){}applyCfg()}
 loadCfg();
-var CFG_IDS={speed:'c-speed',road:'c-road',load:'c-load',sbase:'c-sbase',sper:'c-sper',cont:'c-cont',brk:'c-brk',lunch:'c-lunch',drive:'c-drive',wage:'c-wage',fixed:'c-fixed',km4:'c-km4',km2:'c-km2',cap4:'c-cap4',cap2:'c-cap2'};
-var CFG_RANGE={speed:[5,80],road:[1,2],load:[0,180],sbase:[0,120],sper:[0,30],cont:[1,12],brk:[0,120],lunch:[0,120],drive:[1,16],wage:[0,20000],fixed:[0,100000],km4:[0,500],km2:[0,500],cap4:[100,30000],cap2:[100,30000]};
+var CFG_IDS={speed:'c-speed',road:'c-road',load:'c-load',sbase:'c-sbase',sper:'c-sper',cont:'c-cont',brk:'c-brk',lunch:'c-lunch',drive:'c-drive',wage:'c-wage',fixed:'c-fixed',km4:'c-km4',km2:'c-km2',cap4:'c-cap4',cap2:'c-cap2',kmCool:'c-kmcool',kmFro:'c-kmfro'};
+var CFG_RANGE={speed:[5,80],road:[1,2],load:[0,180],sbase:[0,120],sper:[0,30],cont:[1,12],brk:[0,120],lunch:[0,120],drive:[1,16],wage:[0,20000],fixed:[0,100000],km4:[0,500],km2:[0,500],cap4:[100,30000],cap2:[100,30000],kmCool:[0,500],kmFro:[0,500]};
 function fillCfg(){
   var $=function(id){return document.getElementById(id)};
   $('c-speed').value=CFG.speed;$('c-road').value=CFG.road;$('c-load').value=CFG.load;$('c-sbase').value=CFG.sbase;$('c-sper').value=CFG.sper;
   $('c-cont').value=CFG.cont/60;$('c-brk').value=CFG.brk;$('c-lunch').value=CFG.lunch;$('c-lunchfrom').value=pad(Math.floor(CFG.lunchFrom/60))+':'+pad(CFG.lunchFrom%60);$('c-drive').value=CFG.drive/60;
-  $('c-wage').value=CFG.wage;$('c-fixed').value=CFG.fixed;$('c-km4').value=CFG.km4;$('c-km2').value=CFG.km2;$('c-cap4').value=CFG.cap4;$('c-cap2').value=CFG.cap2;
+  $('c-wage').value=CFG.wage;$('c-fixed').value=CFG.fixed;$('c-km4').value=CFG.km4;$('c-km2').value=CFG.km2;$('c-cap4').value=CFG.cap4;$('c-cap2').value=CFG.cap2;$('c-kmcool').value=CFG.kmCool;$('c-kmfro').value=CFG.kmFro;$('c-mix').value=CFG.mix;
 }
 function readCfg(){
   var $=function(id){return document.getElementById(id)};
@@ -274,6 +282,7 @@ function readCfg(){
     if(k==='cont'||k==='drive'){v=v*60;r=[r[0]*60,r[1]*60]}
     if(!isFinite(v)||v<r[0]||v>r[1]){bad.push(k);n[k]=CFG[k]}else n[k]=v;
   });
+  n.mix=$('c-mix').value==='1'?1:0;
   var t=($('c-lunchfrom').value||'').match(/^(\d{1,2}):(\d{2})$/);n.lunchFrom=t?(+t[1])*60+(+t[2]):CFG.lunchFrom;
   Object.keys(n).forEach(function(k){CFG[k]=n[k]});
   applyCfg();try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}
@@ -283,7 +292,7 @@ function renderAssumptions(){
   var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／道路距離は直線距離の'+CFG.road+'倍／積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
    (CFG.lunch?'昼休憩'+CFG.lunch+'分（'+hm(CFG.lunchFrom)+'以降の最初の移動前）／':'昼休憩なし／')+
    '連続運転'+(CFG.cont/60)+'時間ごとに'+CFG.brk+'分休憩／運転は1日'+(CFG.drive/60)+'時間以内／拘束は'+(opt.maxDuty/60)+'時間以内。</div>'+
-   '<div>費用の概算：4t車'+CFG.km4+'円/km・2t車'+CFG.km2+'円/km、人件費'+CFG.wage.toLocaleString('ja-JP')+'円/時間、車両ごとに'+CFG.fixed.toLocaleString('ja-JP')+'円/日。</div>';
+   '<div>費用の概算：4t車'+CFG.km4+'円/km・2t車'+CFG.km2+'円/km、人件費'+CFG.wage.toLocaleString('ja-JP')+'円/時間、車両ごとに'+CFG.fixed.toLocaleString('ja-JP')+'円/日（冷蔵車は+'+CFG.kmCool+'円/km、冷凍車は+'+CFG.kmFro+'円/km）。</div><div>温度帯：冷凍・冷蔵の荷は、対応する車両にだけ積みます。'+(CFG.mix?'冷凍車は冷蔵・常温の荷も、冷蔵車は常温の荷も運べるものとします。':'車両は自分の温度帯の荷だけを運びます。')+'</div>';
   var e=document.getElementById('assume');if(e)e.innerHTML=h;
 }
 function reapply(){
@@ -291,7 +300,7 @@ function reapply(){
   var m=document.getElementById('cfg-msg');m.textContent=bad.length?'範囲外の項目は元の値のままにしました。':'';m.className='small'+(bad.length?' err':' okk');
   if(S.source==='sample'){setup();render();run();return}
   S.stops.forEach(function(s){if(s.svcAuto)s.svc=autoSvc(s.w)});
-  S.vehicles.forEach(function(v){if(v.auto){v.cap=v.big?CFG.cap4:CFG.cap2;v.kmCost=v.big?CFG.km4:CFG.km2}});
+  S.vehicles.forEach(function(v){if(v.auto){v.cap=v.big?CFG.cap4:CFG.cap2;v.kmCost=(v.big?CFG.km4:CFG.km2)+tempCost(v.temp)}});
   readOpt();S=buildScenario(S.seed,S.stops,S.vehicles,'import');plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;render();run();
 }
 
@@ -306,6 +315,16 @@ function mx(lon){return (lon+180)/360*MAPN}
 function my(lat){var s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*MAPN}
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
 var SCEN={'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
+
+
+/* ===== 温度帯（常温・冷蔵・冷凍） ===== */
+var TEMP=['常温','冷蔵','冷凍'];
+function tempCost(t){return t===2?CFG.kmFro:t===1?CFG.kmCool:0}
+function compat(veh,s){var st=s.temp||0,vt=veh.temp||0;return CFG.mix?vt>=st:vt===st}
+function vtag(v){return v.cls+(v.temp?'・'+TEMP[v.temp]:'')}
+function tempLabel(t,bad){return (t?'<span class="tchip t'+t+'">'+TEMP[t]+'</span>':'常温')+(bad?' <span class="bad">⚠この車両では運べません</span>':'')}
+function twLabel(s){return (s.tw0<=0&&s.tw1>=1440)?'終日':hm(s.tw0)+'〜'+hm(s.tw1)}
+var SAMPLE_TEMPS=[0,0,1,2,0,1,0,0,2,1];
 
 /* ===== ユーティリティ ===== */
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -329,7 +348,8 @@ function makeScenario(seed,key){
     stops.push({id:i,name:p[0]+SUFFIX[(r()*SUFFIX.length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
   }
   var V=[],big=Math.ceil(cfg.v*.6);
-  for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big));
+  for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big,SAMPLE_TEMPS[i%SAMPLE_TEMPS.length]));
+  var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=q<.12?2:q<.30?1:0}});
   return buildScenario(seed,stops,V,'sample');
 }
 function buildScenario(seed,stops,V,source){
@@ -339,10 +359,10 @@ function buildScenario(seed,stops,V,source){
 
 /* ===== 1台分の運行シミュレーション ===== */
 function simulate(route,veh,S,opt,withEv){
-  var D=S.D,st=S.stops,t=opt.start,pos=0,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0;
+  var D=S.D,st=S.stops,t=opt.start,pos=0,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0,tempN=0;
   var ev=withEv?[]:null,rows=withEv?[]:null;
   function add(type,a,b,x){if(ev&&b>a)ev.push({type:type,a:a,b:b})}
-  if(!route.length){return {used:false,dist:0,drive:0,duty:0,finish:t,load:0,lateN:0,over:false,dutyOver:false,driveOver:false,feasible:true,cost:0,ev:ev||[],rows:rows||[],wait:0,svc:0,brk:0,depart:t}}
+  if(!route.length){return {used:false,tempN:0,dist:0,drive:0,duty:0,finish:t,load:0,lateN:0,over:false,dutyOver:false,driveOver:false,feasible:true,cost:0,ev:ev||[],rows:rows||[],wait:0,svc:0,brk:0,depart:t}}
   add('load',t,t+LOAD_MIN);t+=LOAD_MIN;var depart=t;
   function go(to){
     var km=D[pos][to],m=km*60/SPEED;
@@ -351,16 +371,16 @@ function simulate(route,veh,S,opt,withEv){
     add('drive',t,t+m);t+=m;cont+=m;drive+=m;dist+=km;pos=to;
   }
   for(var i=0;i<route.length;i++){
-    var s=st[route[i]];go(s.id);var arrive=t;load+=s.w;
+    var s=st[route[i]];go(s.id);var arrive=t;load+=s.w;var tbad=!compat(veh,s);if(tbad)tempN++;
     if(t<s.tw0){add('wait',t,s.tw0);wait+=s.tw0-t;t=s.tw0}
     var late=arrive>s.tw1+.5;if(late)lateN++;
     var start=t;add('svc',t,t+s.svc);t+=s.svc;svc+=s.svc;
-    if(rows)rows.push({id:s.id,arrive:arrive,dep:t,late:late});
+    if(rows)rows.push({id:s.id,arrive:arrive,dep:t,late:late,bad:tbad});
   }
   go(0);
   var duty=t-opt.start,over=load>veh.cap,dutyOver=duty>opt.maxDuty+.01,driveOver=drive>MAX_DRIVE+.01;
-  var feasible=!over&&!dutyOver&&!driveOver&&lateN===0;
-  return {used:true,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,feasible:feasible,
+  var feasible=!over&&!dutyOver&&!driveOver&&lateN===0&&tempN===0;
+  return {used:true,tempN:tempN,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,feasible:feasible,
     cost:veh.kmCost*dist+WAGE*duty/60+FIXED,ev:ev||[],rows:rows||[],wait:wait,svc:svc,brk:brk,depart:depart};
 }
 
@@ -431,10 +451,14 @@ function manualPlan(S,opt){
   var V=S.vehicles,st=S.stops,ids=[];for(var i=1;i<st.length;i++)ids.push(i);
   var dp=st[0],ang=function(id){return Math.atan2(st[id].lon-dp.lon,st[id].lat-dp.lat)};
   ids.sort(function(a,b){return ang(a)-ang(b)});
-  var routes=V.map(function(){return[]}),v=0,load=0;
+  var routes=V.map(function(){return[]}),ld=V.map(function(){return 0}),v=0;
+  var okc=function(j,id){return compat(V[j],st[id])},fit=function(j,id){return okc(j,id)&&ld[j]+st[id].w<=V[j].cap*.9};
   ids.forEach(function(id){
-    if(v<V.length-1&&load+st[id].w>V[v].cap*.9){v++;load=0}
-    routes[v].push(id);load+=st[id].w;
+    var c=-1,j;
+    if(fit(v,id))c=v;else{for(j=0;j<V.length;j++)if(fit(j,id)){c=j;break}}
+    if(c<0){var b=-1;for(j=0;j<V.length;j++)if(okc(j,id)&&(b<0||ld[j]/V[j].cap<ld[b]/V[b].cap))b=j;c=b>=0?b:v}
+    else if(c!==v&&okc(v,id))v=c;
+    routes[c].push(id);ld[c]+=st[id].w;
   });
   routes.forEach(function(rt){rt.sort(function(a,b){
     var ga=st[a].tw1<=720?0:st[a].tw1<=900?1:2,gb=st[b].tw1<=720?0:st[b].tw1<=900?1:2;
@@ -450,7 +474,7 @@ function evalPlan(plan){
   var per=S.vehicles.map(function(v,i){return simulate(plan.routes[i],v,S,opt,true)});
   var t={cost:0,dist:0,used:0,load:0,cap:0,viol:0};
   per.forEach(function(x,i){if(!x.used)return;t.used++;t.cost+=x.cost;t.dist+=x.dist;t.load+=x.load;t.cap+=S.vehicles[i].cap;
-    t.viol+=x.lateN+(x.over?1:0)+(x.dutyOver?1:0)+(x.driveOver?1:0)});
+    t.viol+=x.lateN+x.tempN+(x.over?1:0)+(x.dutyOver?1:0)+(x.driveOver?1:0)});
   t.viol+=plan.un.length;t.rate=t.cap?t.load/t.cap:0;
   return {per:per,t:t};
 }
@@ -497,13 +521,13 @@ function renderMap(cur){
     var dim=sel!==i&&sel!==null,vio=!cur.per[i].feasible;
     lines+='<polyline points="'+pl+'" fill="none" stroke="'+v.color+'" stroke-width="'+(dim?1.5:3)+'" opacity="'+(dim?.3:.9)+'" stroke-linejoin="round"'+(vio?' stroke-dasharray="6 4"':'')+'/>';
     rt.forEach(function(id,k){var s=S.stops[id],late=cur.per[i].rows[k]&&cur.per[i].rows[k].late;
-      dots+='<g data-act="sel" data-v="'+i+'" style="cursor:pointer" opacity="'+(dim?.45:1)+'"><circle cx="'+X(s)+'" cy="'+Y(s)+'" r="9" fill="'+v.color+'" stroke="'+(late?'var(--bad)':'var(--surface)')+'" stroke-width="'+(late?3:1.5)+'"/>'+
-      '<text x="'+X(s)+'" y="'+(+Y(s)+3.6)+'" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">'+(k+1)+'</text><title>'+esc(s.name)+'（'+v.name+' '+(k+1)+'番目）\n到着 '+hm(cur.per[i].rows[k].arrive)+' / 荷量 '+s.w+'kg / 時間指定 '+hm(s.tw0)+'〜'+hm(s.tw1)+'</title></g>'});
+      dots+='<g data-act="sel" data-v="'+i+'" style="cursor:pointer" opacity="'+(dim?.45:1)+'">'+(s.temp?'<circle cx="'+X(s)+'" cy="'+Y(s)+'" r="13" fill="none" stroke="'+(s.temp===2?'#2563eb':'#06b6d4')+'" stroke-width="'+(s.temp===2?3.5:2.5)+'"/>':'')+'<circle cx="'+X(s)+'" cy="'+Y(s)+'" r="9" fill="'+v.color+'" stroke="'+(late?'var(--bad)':'var(--surface)')+'" stroke-width="'+(late?3:1.5)+'"/>'+
+      '<text x="'+X(s)+'" y="'+(+Y(s)+3.6)+'" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">'+(k+1)+'</text><title>'+esc(s.name)+'（'+v.name+' '+(k+1)+'番目）\n到着 '+hm(cur.per[i].rows[k].arrive)+' / 荷量 '+s.w+'kg'+(s.temp?' / '+TEMP[s.temp]:'')+' / 時間指定 '+twLabel(s)+'</title></g>'});
   });
   plans[mode].un.forEach(function(id){var s=S.stops[id];
     dots+='<g><circle cx="'+X(s)+'" cy="'+Y(s)+'" r="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="2.5"/><text x="'+X(s)+'" y="'+(+Y(s)+4)+'" font-size="11" font-weight="700" fill="var(--bad)" text-anchor="middle">!</text><title>未割当: '+esc(s.name)+'</title></g>'});
   var DP0=S.stops[0];dots+='<rect x="'+(X(DP0)-9)+'" y="'+(Y(DP0)-9)+'" width="18" height="18" rx="3" fill="var(--ink)"/><text x="'+X(DP0)+'" y="'+(+Y(DP0)-14)+'" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle" stroke="var(--surface)" stroke-width="3" paint-order="stroke">'+esc(DP0.name)+'</text>';
-  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
+  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり／水色の輪＝冷蔵・青の輪＝冷凍</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
 }
 
 function renderVeh(cur){
@@ -513,6 +537,7 @@ function renderVeh(cur){
     var x=cur.per[i],fl='';
     if(x.used){
       if(x.lateN)fl+='<span class="badge ng">時間指定遅れ '+x.lateN+'件</span>';
+      if(x.tempN)fl+='<span class="badge ng">温度帯違い '+x.tempN+'件</span>';
       if(x.over)fl+='<span class="badge ng">積載超過 +'+(x.load-v.cap)+'kg</span>';
       if(x.dutyOver)fl+='<span class="badge ng">拘束超過 +'+dur(x.duty-opt.maxDuty)+'</span>';
       if(x.driveOver)fl+='<span class="badge ng">運転超過</span>';
@@ -522,7 +547,7 @@ function renderVeh(cur){
     x.ev.forEach(function(e){var cls=e.type==='drive'?'':'seg-'+e.type,bg=e.type==='drive'?'background:'+v.color+';':'';
       segs+='<i class="'+cls+'" style="'+bg+'left:'+((e.a-opt.start)/RANGE*100)+'%;width:'+((e.b-e.a)/RANGE*100)+'%"></i>'});
     h+='<div class="vrow'+(x.used?'':' unused')+'" data-act="sel" data-v="'+i+'"'+(sel===i?' aria-current="true"':'')+' tabindex="0" role="button">'+
-      '<div class="vhead"><span class="dot" style="background:'+v.color+'"></span><b>'+v.name+'</b><span class="tag">'+v.cls+'</span><span class="mut">'+v.driver+'</span><span class="flags">'+(x.used?fl:'<span class="mut">未使用</span>')+'</span></div>'+
+      '<div class="vhead"><span class="dot" style="background:'+v.color+'"></span><b>'+v.name+'</b><span class="tag">'+vtag(v)+'</span><span class="mut">'+v.driver+'</span><span class="flags">'+(x.used?fl:'<span class="mut">未使用</span>')+'</span></div>'+
       (x.used?'<div class="vmeta"><span>配送 <b>'+plans[mode].routes[i].length+'</b>件</span><span>積載 <b>'+x.load+'</b>/'+v.cap+'kg</span><span>走行 <b>'+x.dist.toFixed(0)+'</b>km</span><span>拘束 <b>'+hm(x.duty)+'</b></span><span>運転 <b>'+hm(x.drive)+'</b></span><span>帰着 <b>'+hm(x.finish)+'</b></span></div>':'')+
       '<div class="tl">'+segs+'<span class="lim" style="left:'+(opt.maxDuty/RANGE*100)+'%"></span></div></div>';
   });
@@ -533,19 +558,19 @@ function renderDetail(cur){
   var P=plans[mode],un='';
   if(P.un.length)un='<div class="alert"><b>未割当 '+P.un.length+'件</b>：'+P.un.map(function(id){return esc(S.stops[id].name)}).join('、')+'（条件を満たす車両がありません）</div>';
   if(sel===null||sel>=S.vehicles.length){$('detail').innerHTML=un;return}
-  var v=S.vehicles[sel],x=cur.per[sel],rt=P.routes[sel],opts=function(cur2){return S.vehicles.map(function(w,i){return '<option value="'+i+'"'+(i===cur2?' selected':'')+'>'+w.name+'</option>'}).join('')+'<option value="un">未割当</option>'};
-  var h=un+'<h2>'+v.name+'（'+v.cls+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます</small></h2><div class="tblwrap"><table><thead><tr><th>順</th><th>届け先</th><th class="r">到着</th><th class="r">出発</th><th class="r">荷量</th><th>時間指定</th><th>順番</th><th>担当</th></tr></thead><tbody>';
-  if(!rt.length)h+='<tr><td colspan="8" class="mut">この車両は使用しません</td></tr>';
+  var v=S.vehicles[sel],x=cur.per[sel],rt=P.routes[sel],opts=function(cur2){return S.vehicles.map(function(w,i){return '<option value="'+i+'"'+(i===cur2?' selected':'')+'>'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')+'<option value="un">未割当</option>'};
+  var h=un+'<h2>'+v.name+'（'+vtag(v)+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます</small></h2><div class="tblwrap"><table><thead><tr><th>順</th><th>届け先</th><th class="r">到着</th><th class="r">出発</th><th class="r">荷量</th><th>温度帯</th><th>時間指定</th><th>順番</th><th>担当</th></tr></thead><tbody>';
+  if(!rt.length)h+='<tr><td colspan="9" class="mut">この車両は使用しません</td></tr>';
   else{
-    h+='<tr class="sys"><td></td><td>'+esc(S.stops[0].name)+' 出発（積込'+LOAD_MIN+'分）</td><td class="r"></td><td class="r">'+hm(x.depart)+'</td><td></td><td></td><td></td><td></td></tr>';
+    h+='<tr class="sys"><td></td><td>'+esc(S.stops[0].name)+' 出発（積込'+LOAD_MIN+'分）</td><td class="r"></td><td class="r">'+hm(x.depart)+'</td><td></td><td></td><td></td><td></td><td></td></tr>';
     rt.forEach(function(id,k){var s=S.stops[id],r=x.rows[k];
-      h+='<tr'+(r.late?' class="late"':'')+'><td class="r">'+(k+1)+'</td><td class="name">'+esc(s.name)+'</td><td class="r">'+hm(r.arrive)+(r.late?' ⚠':'')+'</td><td class="r">'+hm(r.dep)+'</td><td class="r">'+s.w+'kg</td><td>'+hm(s.tw0)+'〜'+hm(s.tw1)+'</td>'+
+      h+='<tr'+(r.late||r.bad?' class="late"':'')+'><td class="r">'+(k+1)+'</td><td class="name">'+esc(s.name)+'</td><td class="r">'+hm(r.arrive)+(r.late?' ⚠':'')+'</td><td class="r">'+hm(r.dep)+'</td><td class="r">'+s.w+'kg</td><td>'+tempLabel(s.temp,r.bad)+'</td><td>'+twLabel(s)+'</td>'+
       '<td><button type="button" data-act="up" data-i="'+k+'" aria-label="1つ前へ"'+(k?'':' disabled')+'>↑</button> <button type="button" data-act="down" data-i="'+k+'" aria-label="1つ後ろへ"'+(k<rt.length-1?'':' disabled')+'>↓</button></td>'+
       '<td><select data-act="move" data-id="'+id+'" aria-label="担当車両">'+opts(sel)+'</select></td></tr>'});
-    h+='<tr class="sys"><td></td><td>'+esc(S.stops[0].name)+' 帰着</td><td class="r">'+hm(x.finish)+'</td><td></td><td class="r">計 '+x.load+'kg</td><td></td><td></td><td></td></tr>';
+    h+='<tr class="sys"><td></td><td>'+esc(S.stops[0].name)+' 帰着</td><td class="r">'+hm(x.finish)+'</td><td></td><td class="r">計 '+x.load+'kg</td><td></td><td></td><td></td><td></td></tr>';
   }
   h+='</tbody></table></div>';
-  if(P.un.length){h+='<h2 style="margin-top:12px">未割当の配送先</h2><div class="tblwrap"><table><tbody>'+P.un.map(function(id){return '<tr><td class="name">'+esc(S.stops[id].name)+'</td><td class="r">'+S.stops[id].w+'kg</td><td><select data-act="move" data-id="'+id+'"><option value="un" selected>未割当</option>'+S.vehicles.map(function(w,i){return '<option value="'+i+'">'+w.name+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</tbody></table></div>'}
+  if(P.un.length){h+='<h2 style="margin-top:12px">未割当の配送先</h2><div class="tblwrap"><table><tbody>'+P.un.map(function(id){return '<tr><td class="name">'+esc(S.stops[id].name)+'</td><td class="r">'+S.stops[id].w+'kg</td><td><select data-act="move" data-id="'+id+'"><option value="un" selected>未割当</option>'+S.vehicles.map(function(w,i){return '<option value="'+i+'">'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</tbody></table></div>'}
   $('detail').innerHTML=h;
 }
 
