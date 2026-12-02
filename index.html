@@ -141,7 +141,7 @@ td select[data-act]{max-width:9em}
 
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
-      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option></select></div>
+      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始（全車の既定）</label>
       <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
@@ -353,8 +353,10 @@ var TWS=[[480,1080,35],[480,720,20],[540,780,15],[780,1020,15],[600,900,15]];
 var MAPZ=11,MAPN=256*Math.pow(2,MAPZ),MAPX0=465159.964,MAPY0=205664.230,MAPW=1135.957,MAPH=1327.936;
 function mx(lon){return (lon+180)/360*MAPN}
 function my(lat){var s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*MAPN}
+var SAMPLE_SUB_NIGHT='埼玉県草加市のデポから、21:00に出発して夜間（翌朝まで）に配送するサンプルです（データは架空）。時間指定は「翌」＝日をまたぐ時刻です。';
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
-var SCEN={'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
+var TWSN=[[1260,1500,35],[1320,1560,20],[1380,1620,15],[1500,1740,15],[1260,1740,15]];
+var SCEN={'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
 
 
 /* ===== 温度帯（常温・冷蔵・冷凍） ===== */
@@ -391,8 +393,8 @@ function makeScenario(seed,key){
   for(i=1;i<=cfg.n;i++){
     var p=PLACES[(r()*PLACES.length)|0];
     var w=Math.round((60+Math.pow(r(),1.6)*740)/10)*10, svc=autoSvc(w);
-    var q=r()*100,acc=0,tw=TWS[0];
-    for(var k=0;k<TWS.length;k++){acc+=TWS[k][2];if(q<acc){tw=TWS[k];break}}
+    var TW=cfg.night?TWSN:TWS,q=r()*100,acc=0,tw=TW[0];
+    for(var k=0;k<TW.length;k++){acc+=TW[k][2];if(q<acc){tw=TW[k];break}}
     stops.push({id:i,name:p[0]+SUFFIX[(r()*SUFFIX.length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
   }
   var V=[],big=Math.ceil(cfg.v*.6);
@@ -827,7 +829,7 @@ $('day-all').addEventListener('click',async function(){
 
 function readOpt(){opt={start:+$('st').value,maxDuty:+$('md').value}}
 function setup(){
-  DAYS=null;curDay=0;readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SAMPLE_SUB;setSampleMode(true);plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
+  DAYS=null;curDay=0;readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SCEN[$('sc').value].night?SAMPLE_SUB_NIGHT:SAMPLE_SUB;setSampleMode(true);plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
 }
 async function run(){
   if(solving)return;solving=true;readOpt();var b=$('run');b.disabled=true;
@@ -839,7 +841,7 @@ async function run(){
 $('run').addEventListener('click',run);
 function setSampleMode(on){['sc','seed','regen'].forEach(function(id){$(id).disabled=!on});$('back-sample').hidden=on}
 $('regen').addEventListener('click',function(){var s=$('seed');s.value=((+s.value||1)%999)+1;setup();render();run()});
-$('sc').addEventListener('change',function(){setup();render();run()});
+$('sc').addEventListener('change',function(){var nt=SCEN[$('sc').value].night;if(nt)$('st').value='1260';else if($('st').value==='1260')$('st').value='480';setup();render();run()});
 ['st','md'].forEach(function(id){$(id).addEventListener('change',function(){reapply()})});
 $('back-sample').addEventListener('click',function(){setup();render();run()});
 $('seed').addEventListener('change',function(){setup();render();run()});
