@@ -9,6 +9,10 @@ var pending=null;
 
 /* ---------- 見出しの読み取り ---------- */
 var SPEC_STOP={
+  tw2a:['時間指定2開始','第2時間指定開始','時間帯2開始','指定開始2'],
+  tw2b:['時間指定2終了','第2時間指定終了','時間帯2終了','指定終了2'],
+  vol:['容積','容積(m3)','容積(㎥)','体積','パレット数','個数','ケース数'],
+  grp:['区分','荷姿','商品区分','混載区分','品目区分'],
   tw0:['時間指定開始','指定開始','開始時間','納品開始','開始'],
   tw1:['時間指定終了','指定終了','終了時間','納品終了','終了'],
   tw:['時間指定','指定時間','納品時間帯','時間帯'],
@@ -27,6 +31,7 @@ var SPEC_VEH={
   driver:['ドライバー名','ドライバー','運転者','乗務員'],
   vtemp:['温度帯','温度管理','冷凍冷蔵','架装','車種区分'],
   vstart:['運行開始時刻','運行開始','出庫時刻','出発時刻','開始時刻','始業時刻'],
+  vcapvol:['容積上限','最大容積','容積(上限)','積載容積'],
   vcont:['連続運転の上限','連続運転上限','連続運転時間'],
   vcbrk:['連続運転後の休憩','連続運転休憩','連続運転後休憩'],
   vusable:['使用可否','使用','稼働','稼働可否','使用する'],
@@ -108,7 +113,7 @@ function rowsToStops(rows,info){
     var pos=validPos(num(cell(r,c,'lat')),num(cell(r,c,'lon')));
     var t0=parseTime(cell(r,c,'tw0')),t1=parseTime(cell(r,c,'tw1'));
     if(t0==null&&t1==null){var rg=parseRange(cell(r,c,'tw'));if(rg){t0=rg[0];t1=rg[1]}}
-    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),temp:parseTemp(cell(r,c,'temp')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,allowRaw:String(cell(r,c,'allow')||'').trim(),msgs:[]});
+    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),temp:parseTemp(cell(r,c,'temp')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,allowRaw:String(cell(r,c,'allow')||'').trim(),tw2a:parseTime(cell(r,c,'tw2a')),tw2b:parseTime(cell(r,c,'tw2b')),vol:num(cell(r,c,'vol')),grp:String(cell(r,c,'grp')||'').trim(),msgs:[]});
   }
   return out;
 }
@@ -120,7 +125,7 @@ function rowsToVehicles(rows,info){
     var cap=num(cell(r,c,'cap'));if(cap==null)continue;
     if(cap<=30)cap=cap*1000;
     var k=num(cell(r,c,'kmcost'));
-    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,temp:parseTemp(cell(r,c,'vtemp')),start:parseTime(cell(r,c,'vstart')),lunchFrom:parseTime(cell(r,c,'vlunch')),lunchMin:num(cell(r,c,'vlunchmin')),maxDuty:parseDur(cell(r,c,'vduty')),maxDrive:parseDur(cell(r,c,'vdrive')),contMax:parseDur2(cell(r,c,'vcont')),contBrk:num(cell(r,c,'vcbrk')),usable:parseUsable(cell(r,c,'vusable')),maxDist:num(cell(r,c,'vmaxdist')),minDist:num(cell(r,c,'vmindist')),maxStops:num(cell(r,c,'vmaxstops')),minStops:num(cell(r,c,'vminstops')),maxLoad:pct(cell(r,c,'vmaxload')),minLoad:pct(cell(r,c,'vminload')),driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||((cap>=3000?CFG.km4:CFG.km2)+tempCost(parseTemp(cell(r,c,'vtemp'))))});
+    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,temp:parseTemp(cell(r,c,'vtemp')),start:parseTime(cell(r,c,'vstart')),lunchFrom:parseTime(cell(r,c,'vlunch')),lunchMin:num(cell(r,c,'vlunchmin')),maxDuty:parseDur(cell(r,c,'vduty')),maxDrive:parseDur(cell(r,c,'vdrive')),capVol:num(cell(r,c,'vcapvol')),contMax:parseDur2(cell(r,c,'vcont')),contBrk:num(cell(r,c,'vcbrk')),usable:parseUsable(cell(r,c,'vusable')),maxDist:num(cell(r,c,'vmaxdist')),minDist:num(cell(r,c,'vmindist')),maxStops:num(cell(r,c,'vmaxstops')),minStops:num(cell(r,c,'vminstops')),maxLoad:pct(cell(r,c,'vmaxload')),minLoad:pct(cell(r,c,'vminload')),driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||((cap>=3000?CFG.km4:CFG.km2)+tempCost(parseTemp(cell(r,c,'vtemp'))))});
   }
   return out;
 }
@@ -230,11 +235,11 @@ async function applyImport(){
     var stops=[{id:0,name:dname,lat:depot.lat,lon:depot.lon}],id=0;
     p.stops.filter(function(x){return x.ok}).forEach(function(it){id++;
       var svc=it.svc>0?it.svc:autoSvc(it.w);
-      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,temp:it.temp||0,svc:svc,svcAuto:!(it.svc>0),tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1,addr:it.addr||'',allowRaw:it.allowRaw||''});
+      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,temp:it.temp||0,svc:svc,svcAuto:!(it.svc>0),tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?2880:it.tw1,addr:it.addr||'',allowRaw:it.allowRaw||'',tw2a:(it.tw2a!=null&&it.tw2b!=null)?it.tw2a:null,tw2b:(it.tw2a!=null&&it.tw2b!=null)?it.tw2b:null,vol:it.vol>0?it.vol:0,grp:it.grp||''});
     });
     var V=[],wT=[0,0,0];
     stops.forEach(function(x,k){if(k)wT[x.temp||0]+=x.w});
-    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',temp:v.temp||0,start:v.start==null?null:v.start,lunchFrom:v.lunchFrom==null?null:v.lunchFrom,lunchMin:v.lunchMin==null?null:v.lunchMin,maxDuty:v.maxDuty==null?null:v.maxDuty,maxDrive:v.maxDrive==null?null:v.maxDrive,contMax:v.contMax==null?null:v.contMax,contBrk:v.contBrk==null?null:v.contBrk,usable:v.usable===false?false:true,maxDist:v.maxDist==null?null:v.maxDist,minDist:v.minDist==null?null:v.minDist,maxStops:v.maxStops==null?null:v.maxStops,minStops:v.minStops==null?null:v.minStops,maxLoad:v.maxLoad==null?null:v.maxLoad,minLoad:v.minLoad==null?null:v.minLoad,cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
+    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',temp:v.temp||0,start:v.start==null?null:v.start,lunchFrom:v.lunchFrom==null?null:v.lunchFrom,lunchMin:v.lunchMin==null?null:v.lunchMin,maxDuty:v.maxDuty==null?null:v.maxDuty,maxDrive:v.maxDrive==null?null:v.maxDrive,capVol:v.capVol==null?null:v.capVol,contMax:v.contMax==null?null:v.contMax,contBrk:v.contBrk==null?null:v.contBrk,usable:v.usable===false?false:true,maxDist:v.maxDist==null?null:v.maxDist,minDist:v.minDist==null?null:v.minDist,maxStops:v.maxStops==null?null:v.maxStops,minStops:v.minStops==null?null:v.minStops,maxLoad:v.maxLoad==null?null:v.maxLoad,minLoad:v.minLoad==null?null:v.minLoad,cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
     else{
       var n4=num($('n4').value),n2=num($('n2').value),nc=num($('n-c').value),nf=num($('n-f').value),cap=CFG.cap4;
       if(nf==null)nf=wT[2]>0?Math.ceil((wT[2]+(CFG.mix?wT[1]:0))*1.3/cap):0;
@@ -254,12 +259,19 @@ async function applyImport(){
         if(hit.length)ids.push(hit[0].idx);else unk.push(nm)});
       if(ids.length)x.allow=ids;delete x.allowRaw});
     if(unk.length)status('指定車両に、車両の表にない名前があります（無視しました）：'+unk.slice(0,5).join('、'),'warn');
+    var maxCap=Math.max.apply(null,V.map(function(v){return v.cap*(v.maxLoad!=null?v.maxLoad/100:1)})),ns=[stops[0]],nSplit=0;
+    stops.slice(1).forEach(function(x){
+      if(x.w>maxCap&&maxCap>0){var n=Math.ceil(x.w/maxCap),per=Math.floor(x.w/n/10)*10||Math.floor(x.w/n),left=x.w,k;nSplit++;
+        for(k=1;k<=n;k++){var c=Object.assign({},x),pw=k<n?per:left;c.w=pw;left-=pw;c.vol=x.vol?Math.round(x.vol*pw/x.w*10)/10:0;c.name=x.name+'（分割'+k+'/'+n+'）';c.svcAuto=true;c.svc=autoSvc(pw);ns.push(c)}
+      }else ns.push(x);
+    });
+    if(nSplit){stops=ns;stops.forEach(function(x,i){x.id=i})}
     readOpt();
     S=buildScenario(1,stops,V,'import');
     plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';
     setSampleMode(false);
     $('sub').textContent='取り込んだデータ：配送先 '+(stops.length-1)+'件・車両 '+V.length+'台（出発地：'+dname+'）';
-    status('取り込みました。自動配車を計算しています…','okk');
+    status('取り込みました。'+(nSplit?'1台に積めない配送先'+nSplit+'件を分割しました。':'')+'自動配車を計算しています…','okk');
     render();await run();
     status('配車できました。','okk');
     $('imp').open=false;window.scrollTo({top:0,behavior:'smooth'});
@@ -274,13 +286,13 @@ function download(name,text,type){
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
 }
 $('tpl-stop').addEventListener('click',function(){
-  download('配送先ひな形.csv','﻿届け先名,住所,緯度,経度,荷量(kg),荷降ろし時間(分),時間指定開始,時間指定終了,温度帯,指定車両\n'+
-   '越谷食品卸,埼玉県越谷市南越谷1-11-4,,,650,20,09:00,12:00,冷蔵,\n'+
-   '柏スーパー,千葉県柏市柏4-5-6,,,420,15,10:00,13:00,常温,1号車\n'+
-   '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,,冷凍,\n');
+  download('配送先ひな形.csv','﻿届け先名,住所,緯度,経度,荷量(kg),荷降ろし時間(分),時間指定開始,時間指定終了,温度帯,指定車両,時間指定2開始,時間指定2終了,容積,区分\n'+
+   '越谷食品卸,埼玉県越谷市南越谷1-11-4,,,650,20,09:00,12:00,冷蔵,,,,,食品\n'+
+   '柏スーパー,千葉県柏市柏4-5-6,,,420,15,10:00,13:00,常温,1号車,15:00,17:00,2.5,日用品\n'+
+   '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,,冷凍,,,,,食品\n');
 });
 $('tpl-veh').addEventListener('click',function(){
-  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km),温度帯,運行開始時刻,昼休憩開始時刻,昼休憩時間(分),拘束時間の上限(時間),運転時間の上限(時間),使用可否,最大走行距離(km),最小走行距離(km),最大件数,最小件数,最大積載率(%),最小積載率(%),連続運転の上限(時間),連続運転後の休憩(分)\n1号車,4000,山田,38,常温,08:00,11:30,60,13,9,可,200,,12,,90,,4,30\n2号車,4000,佐藤,46,冷蔵,07:00,11:00,45,13,9,可,,,,,,,4,30\n3号車,2000,鈴木,53,冷凍,09:00,12:30,60,12,8,可,,,,,,,4,30\n');
+  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km),温度帯,運行開始時刻,昼休憩開始時刻,昼休憩時間(分),拘束時間の上限(時間),運転時間の上限(時間),使用可否,最大走行距離(km),最小走行距離(km),最大件数,最小件数,最大積載率(%),最小積載率(%),連続運転の上限(時間),連続運転後の休憩(分),容積上限\n1号車,4000,山田,38,常温,08:00,11:30,60,13,9,可,200,,12,,90,,4,30,12\n2号車,4000,佐藤,46,冷蔵,07:00,11:00,45,13,9,可,,,,,,,4,30,\n3号車,2000,鈴木,53,冷凍,09:00,12:30,60,12,8,可,,,,,,,4,30,\n');
 });
 
 /* ---------- Gemini（注文書の画像） ---------- */
