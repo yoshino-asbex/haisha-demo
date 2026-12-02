@@ -1,0 +1,386 @@
+/* 取り込み機能：Excel/CSV/貼り付け/注文書の画像 → 配送先・車両 → 配車 */
+(function(){
+'use strict';
+var KEY_GEM='ai-shindan-gemini-key', KEY_GEO='haisha-geocache-v1', KEY_MODEL='haisha-gemini-model';
+var MAX_STOPS=150;
+var store={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}},del:function(k){try{localStorage.removeItem(k)}catch(e){}}};
+var $=function(id){return document.getElementById(id)};
+var pending=null;
+
+/* ---------- 見出しの読み取り ---------- */
+var SPEC_STOP={
+  tw0:['時間指定開始','指定開始','開始時間','納品開始','開始'],
+  tw1:['時間指定終了','指定終了','終了時間','納品終了','終了'],
+  tw:['時間指定','指定時間','納品時間帯','時間帯'],
+  name:['届け先名','届先名','届け先','届先','納品先','納入先','名称','顧客名','得意先','配送先','荷受人','お届け先'],
+  addr:['住所','届け先住所','届先住所','納品先住所','所在地','お届け先住所'],
+  lat:['緯度','lat','latitude'],
+  lon:['経度','lng','lon','longitude'],
+  w:['荷量','荷量(kg)','重量','重量(kg)','数量','kg','荷物重量'],
+  svc:['荷降ろし時間','荷降ろし時間(分)','作業時間','作業時間(分)','荷卸し時間','荷卸時間','荷降ろし']
+};
+var SPEC_VEH={
+  vname:['車両名','車両','号車','車番'],
+  cap:['積載量','積載量(kg)','最大積載量','積載(kg)','積載'],
+  driver:['ドライバー名','ドライバー','運転者','乗務員'],
+  kmcost:['距離あたり費用','距離あたり費用(円/km)','円/km','km単価','費用']
+};
+function canon(h){return String(h==null?'':h).replace(/[\s　]/g,'').replace(/（/g,'(').replace(/）/g,')').toLowerCase()}
+function mapCols(row,spec){
+  var cols={},used={},keys=Object.keys(spec),h=row.map(canon),i;
+  keys.forEach(function(k){for(i=0;i<h.length;i++){if(used[i]||!h[i])continue;
+    if(spec[k].some(function(s){return canon(s)===h[i]})){cols[k]=i;used[i]=1;break}}});
+  keys.forEach(function(k){if(cols[k]!==undefined)return;for(i=0;i<h.length;i++){if(used[i]||!h[i])continue;
+    if(spec[k].some(function(s){var c=canon(s);return c.length>=2&&h[i].indexOf(c)>=0})){cols[k]=i;used[i]=1;break}}});
+  return cols;
+}
+function classify(rows){
+  for(var ri=0;ri<Math.min(6,rows.length);ri++){
+    var v=mapCols(rows[ri],SPEC_VEH);
+    if(v.cap!==undefined&&(v.vname!==undefined||v.driver!==undefined||v.kmcost!==undefined))return {kind:'veh',row:ri,cols:v};
+    var s=mapCols(rows[ri],SPEC_STOP);
+    if((s.name!==undefined||s.addr!==undefined)&&Object.keys(s).length>=2)return {kind:'stop',row:ri,cols:s};
+  }
+  return null;
+}
+
+/* ---------- 値の読み取り ---------- */
+function half(s){return String(s).replace(/[０-９．－：]/g,function(c){return c==='：'?':':c==='－'?'-':String.fromCharCode(c.charCodeAt(0)-0xFEE0)})}
+function num(v){
+  if(typeof v==='number')return isFinite(v)?v:null;
+  if(v==null||v==='')return null;
+  var t=half(v).replace(/,/g,'').match(/-?\d+(\.\d+)?/);return t?parseFloat(t[0]):null;
+}
+function parseTime(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number'){if(v>=0&&v<1)return Math.round(v*1440);if(v>=1&&v<=24&&v===Math.floor(v))return v*60;return null}
+  var t=half(v).match(/(\d{1,2})\s*[:時]\s*(\d{1,2})?/);
+  if(t)return (+t[1])*60+(+(t[2]||0));
+  var t2=half(v).match(/^\s*(\d{1,2})\s*$/);return t2&&+t2[1]<=24?(+t2[1])*60:null;
+}
+function parseRange(v){
+  if(typeof v!=='string')return null;
+  var p=half(v).split(/[-~〜～–—]|から|ー/);if(p.length<2)return null;
+  var a=parseTime(p[0].trim()),b=parseTime(p[1].trim());return a!=null&&b!=null?[a,b]:null;
+}
+function validPos(lat,lon){
+  if(lat==null||lon==null)return null;
+  if(lat>100&&lon<100){var t=lat;lat=lon;lon=t}
+  return lat>=20&&lat<=46&&lon>=122&&lon<=154?{lat:lat,lon:lon}:null;
+}
+function cell(r,cols,k){return cols[k]===undefined?'':r[cols[k]]}
+
+function rowsToStops(rows,info){
+  var out=[];
+  for(var i=info.row+1;i<rows.length;i++){
+    var r=rows[i],c=info.cols;
+    if(!r||r.every(function(x){return x===''||x==null}))continue;
+    var name=String(cell(r,c,'name')||'').trim(),addr=String(cell(r,c,'addr')||'').trim();
+    if(!name&&!addr)continue;
+    var pos=validPos(num(cell(r,c,'lat')),num(cell(r,c,'lon')));
+    var t0=parseTime(cell(r,c,'tw0')),t1=parseTime(cell(r,c,'tw1'));
+    if(t0==null&&t1==null){var rg=parseRange(cell(r,c,'tw'));if(rg){t0=rg[0];t1=rg[1]}}
+    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,msgs:[]});
+  }
+  return out;
+}
+function rowsToVehicles(rows,info){
+  var out=[];
+  for(var i=info.row+1;i<rows.length;i++){
+    var r=rows[i],c=info.cols;
+    if(!r||r.every(function(x){return x===''||x==null}))continue;
+    var cap=num(cell(r,c,'cap'));if(cap==null)continue;
+    if(cap<=30)cap=cap*1000;
+    var k=num(cell(r,c,'kmcost'));
+    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||(cap>=3000?38:28)});
+  }
+  return out;
+}
+
+/* ---------- ファイル・貼り付けの読み込み ---------- */
+function decodeText(buf){
+  var t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('shift_jis').decode(buf)}
+  return t.replace(/^﻿/,'');
+}
+async function readFiles(files){
+  if(typeof XLSX==='undefined')throw new Error('Excelを読む部品を読み込めませんでした。ネットワークを確認してください。');
+  var tables=[];
+  for(var i=0;i<files.length;i++){
+    var f=files[i],buf=await f.arrayBuffer(),wb;
+    if(/\.(xlsx|xlsm|xls)$/i.test(f.name))wb=XLSX.read(buf,{type:'array'});
+    else wb=XLSX.read(decodeText(buf),{type:'string',raw:true});
+    wb.SheetNames.forEach(function(n){
+      tables.push({label:f.name+(wb.SheetNames.length>1?' / '+n:''),rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})});
+    });
+  }
+  return tables;
+}
+function parsePaste(text){
+  var lines=text.replace(/\r/g,'').split('\n').filter(function(l){return l.trim()!==''});
+  var tab=lines.some(function(l){return l.indexOf('\t')>=0}),sep=tab?'\t':',';
+  return [{label:'貼り付け',rows:lines.map(function(l){return l.split(sep).map(function(x){return x.trim().replace(/^"|"$/g,'')})})}];
+}
+
+/* ---------- 住所 → 位置（国土地理院） ---------- */
+function loadCache(){try{return JSON.parse(store.get(KEY_GEO)||'{}')}catch(e){return {}}}
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+async function geocode(addr){
+  var cache=loadCache();if(cache[addr])return cache[addr];
+  var a=addr.replace(/[\s　].*$/,''),b=a.replace(/[0-9０-９一二三四五六七八九十丁目番地号\-－ー−]+$/,'');
+  var qs=[addr,a,b].filter(function(q,i,arr){return q&&arr.indexOf(q)===i});
+  for(var i=0;i<qs.length;i++){
+    var res=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(qs[i]));
+    if(!res.ok)throw new Error('住所検索につながりませんでした（'+res.status+'）');
+    var j=await res.json();
+    if(j&&j.length){var g={lat:j[0].geometry.coordinates[1],lon:j[0].geometry.coordinates[0],title:j[0].properties.title,exact:qs[i]===addr};
+      cache[addr]=g;store.set(KEY_GEO,JSON.stringify(cache));return g}
+    await sleep(120);
+  }
+  return null;
+}
+async function geocodeItems(items){
+  var todo=items.filter(function(it){return !it.pos&&it.addr});
+  for(var i=0;i<todo.length;i++){
+    status('住所から位置を調べています… '+(i+1)+'/'+todo.length);
+    var cached=!!loadCache()[todo[i].addr];
+    try{var g=await geocode(todo[i].addr);if(g){todo[i].pos={lat:g.lat,lon:g.lon};todo[i].posNote=g.exact?g.title:'町名までの目安：'+g.title}}
+    catch(e){throw e}
+    if(!cached)await sleep(150);
+  }
+}
+
+/* ---------- 取り込みの流れ ---------- */
+function status(msg,cls){var e=$('imp-status');e.textContent=msg||'';e.className='small'+(cls?' '+cls:'')}
+async function ingest(tables){
+  var stops=[],veh=[],found=false;
+  tables.forEach(function(t){
+    var info=classify(t.rows);if(!info)return;found=true;
+    if(info.kind==='veh')veh=veh.concat(rowsToVehicles(t.rows,info));
+    else stops=stops.concat(rowsToStops(t.rows,info));
+  });
+  if(!stops.length){
+    status(found?'配送先の行が見つかりませんでした。':'配送先の表が見つかりません。1行目に「届け先名」「住所」「荷量」などの見出しが必要です。ひな形をご利用ください。','err');return;
+  }
+  if(stops.length>MAX_STOPS){status('配送先が多すぎるため、先頭の'+MAX_STOPS+'件だけ使います。','err');stops=stops.slice(0,MAX_STOPS)}
+  await geocodeItems(stops);
+  var wdef=num($('w-def').value)||0;
+  stops.forEach(function(it){
+    if(!it.pos)it.msgs.push(it.addr?'位置が分かりません（住所を確認してください）':'住所も緯度経度もありません');
+    if(!(it.w>0)){if(wdef>0){it.w=wdef;it.msgs.push('荷量が空のため仮に'+wdef+'kg')}else it.msgs.push('荷量がありません')}
+    it.ok=!!it.pos&&it.w>0;
+  });
+  pending={stops:stops,veh:veh};
+  status('');showPreview();
+}
+function twText(it){
+  if(it.tw0==null&&it.tw1==null)return '終日';
+  return hm(it.tw0==null?0:it.tw0)+'〜'+(it.tw1==null?'':hm(it.tw1));
+}
+function showPreview(){
+  var p=pending,okN=p.stops.filter(function(x){return x.ok}).length,ng=p.stops.length-okN;
+  var h='<div class="card" style="margin-top:6px"><h2>読み取り結果<small>配送先 '+p.stops.length+'件'+(p.veh.length?'・車両 '+p.veh.length+'台':'')+'</small></h2>'+
+   '<div class="tblwrap"><table><thead><tr><th class="r">#</th><th>届け先</th><th>住所</th><th class="r">荷量</th><th>時間指定</th><th>位置</th><th>状態</th></tr></thead><tbody>';
+  p.stops.forEach(function(it,i){
+    var st=it.ok?(it.msgs.length?'<span class="warn">'+esc(it.msgs.join(' / '))+'</span>':'<span class="good">OK</span>'):'<span class="bad">'+esc(it.msgs.join(' / '))+'（この行は使いません）</span>';
+    h+='<tr><td class="r">'+(i+1)+'</td><td class="name">'+esc(it.name)+'</td><td class="name">'+esc(it.addr)+'</td><td class="r">'+(it.w!=null?it.w+'kg':'')+'</td><td>'+twText(it)+'</td><td class="name">'+(it.pos?esc(it.posNote||(it.pos.lat.toFixed(4)+', '+it.pos.lon.toFixed(4))):'')+'</td><td class="name">'+st+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  if(p.veh.length)h+='<p class="small">車両：'+p.veh.map(function(v){return esc(v.name)+'('+v.cap+'kg)'}).join('、')+'</p>';
+  h+='<p><button type="button" id="imp-go" class="primary"'+(okN?'':' disabled')+'>'+okN+'件で配車する</button> <button type="button" id="imp-cancel">やめる</button>'+(ng?' <span class="bad small">'+ng+'件は使えません</span>':'')+'</p></div>';
+  $('imp-result').innerHTML=h;
+}
+
+async function applyImport(){
+  var p=pending;if(!p)return;
+  var btn=$('imp-go');if(btn)btn.disabled=true;
+  try{
+    status('出発地の位置を調べています…');
+    var dname=$('dp-name').value.trim()||'デポ',daddr=$('dp-addr').value.trim(),depot=null;
+    if(daddr&&daddr===DEFAULT_DEPOT_ADDR&&dname===DEFAULT_DEPOT.name)depot={lat:DEFAULT_DEPOT.lat,lon:DEFAULT_DEPOT.lon};
+    else if(daddr){var g=await geocode(daddr);if(g)depot={lat:g.lat,lon:g.lon}}
+    if(!depot){status('出発地の住所から位置を調べられませんでした。住所を確認してください。','err');if(btn)btn.disabled=false;return}
+    var stops=[{id:0,name:dname,lat:depot.lat,lon:depot.lon}],id=0;
+    p.stops.filter(function(x){return x.ok}).forEach(function(it){id++;
+      var svc=it.svc>0?it.svc:5*Math.round((10+it.w/60)/5);
+      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,svc:svc,tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1});
+    });
+    var total=stops.reduce(function(s,x){return s+(x.w||0)},0),V=[];
+    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
+    else{
+      var n4=num($('n4').value),n2=num($('n2').value);
+      if(n4==null&&n2==null){n4=Math.max(1,Math.ceil(total*1.3/4000));n2=Math.ceil(n4/2)}
+      n4=n4||0;n2=n2||0;
+      for(var i=0;i<n4+n2;i++){var b=i<n4;V.push({idx:i,name:(i+1)+'号車',cls:b?'4t':'2t',cap:b?4000:2000,kmCost:b?38:28,driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length]})}
+    }
+    if(!V.length){status('車両が0台です。台数を入れてください。','err');if(btn)btn.disabled=false;return}
+    readOpt();
+    S=buildScenario(1,stops,V,'import');
+    plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';
+    $('sub').textContent='取り込んだデータ：配送先 '+(stops.length-1)+'件・車両 '+V.length+'台（出発地：'+dname+'）';
+    status('取り込みました。自動配車を計算しています…','okk');
+    render();await run();
+    status('配車できました。','okk');
+    $('imp').open=false;window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){status(e.message,'err');if(btn)btn.disabled=false}
+}
+var DEFAULT_DEPOT_ADDR='埼玉県草加市旭町';
+
+/* ---------- ひな形 ---------- */
+function download(name,text,type){
+  var b=new Blob([text],{type:type||'text/csv;charset=utf-8'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+$('tpl-stop').addEventListener('click',function(){
+  download('配送先ひな形.csv','﻿届け先名,住所,緯度,経度,荷量(kg),荷降ろし時間(分),時間指定開始,時間指定終了\n'+
+   '越谷食品卸,埼玉県越谷市南越谷1-11-4,,,650,20,09:00,12:00\n'+
+   '柏スーパー,千葉県柏市柏4-5-6,,,420,15,10:00,13:00\n'+
+   '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,\n');
+});
+$('tpl-veh').addEventListener('click',function(){
+  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km)\n1号車,4000,山田,38\n2号車,4000,佐藤,38\n3号車,2000,鈴木,28\n');
+});
+
+/* ---------- Gemini（注文書の画像） ---------- */
+var g0=store.get(KEY_GEM);if(g0){$('g-key').value=g0;$('g-save').checked=true}
+var m0=store.get(KEY_MODEL);if(m0)$('g-model').value=m0;
+var ERRMAP={400:'キーかモデル名が正しくないようです。',403:'このキーは使えません（権限・地域・キーの制限を確認してください）。',404:'モデル名が見つかりません。',429:'無料枠の回数や量の上限に達しました。しばらく待ってからやり直してください。',503:'Googleのサーバーが混み合っています。'};
+async function geminiOnce(key,model,parts){
+  var ctl=new AbortController(),to=setTimeout(function(){ctl.abort()},120000);
+  try{
+    var res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+      method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{role:'user',parts:parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})});
+    if(!res.ok){var d='';try{var jb=await res.json();d=String(jb.error&&jb.error.message||'').slice(0,140)}catch(x){}
+      var e=new Error((ERRMAP[res.status]||'Geminiからエラーが返りました。')+'（'+res.status+'）'+(d&&res.status!==404?' '+d:''));e.status=res.status;throw e}
+    var j=await res.json(),c=j.candidates&&j.candidates[0];
+    var text=c&&c.content&&c.content.parts?c.content.parts.map(function(x){return x.text||''}).join(''):'';
+    if(!text)throw new Error('Geminiから結果が返りませんでした。画像が読み取れなかった可能性があります。');
+    return text;
+  }catch(e){
+    if(e.name==='AbortError')throw new Error('時間がかかりすぎたため中止しました。もう一度試してください。');
+    if(e instanceof TypeError)throw new Error('Geminiにつながりませんでした。ネットワークを確認してください。');
+    throw e;
+  }finally{clearTimeout(to)}
+}
+async function listFlash(key){
+  var res=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key}});
+  if(!res.ok)return [];
+  var j=await res.json(),names=(j.models||[]).filter(function(m){return (m.supportedGenerationMethods||[]).indexOf('generateContent')>=0})
+    .map(function(m){return String(m.name).replace(/^models\//,'')}).filter(function(n){return /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n)});
+  var fv=function(n){var m=n.match(/^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/);return parseFloat(m[1])*10+(m[2]?0:1)};
+  return names.sort(function(a,b){return fv(b)-fv(a)});
+}
+async function geminiRun(key,model,parts){
+  var tried=[],order=[model],cands=null;
+  for(var mi=0;mi<order.length&&mi<4;mi++){
+    tried.push(order[mi]);
+    for(var i=0;;i++){
+      try{var t=await geminiOnce(key,order[mi],parts);if(order[mi]!==model){$('g-model').value=order[mi]}store.set(KEY_MODEL,$('g-model').value);return t}
+      catch(e){
+        if(e.status===503&&i<2){status('Googleが混み合っています。しばらくしてやり直します（'+(i+1)+'/2）…');await sleep(5000);continue}
+        if(e.status===429||e.status===404||e.status===503){
+          if(!cands)cands=await listFlash(key);
+          cands.forEach(function(n){if(order.indexOf(n)<0)order.push(n)});
+          if(mi+1<order.length&&mi+1<4){status('このモデルは使えないため、別のモデル（'+order[mi+1]+'）で試します…');break}
+        }
+        throw e;
+      }
+    }
+  }
+  throw new Error('使えるモデルが見つかりませんでした。');
+}
+function readBase64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
+async function filePart(f){
+  if(/^image\//.test(f.type)){
+    try{
+      var bmp=await createImageBitmap(f),sc=Math.min(1,2000/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');
+      cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+      return {inlineData:{mimeType:'image/jpeg',data:cv.toDataURL('image/jpeg',.88).split(',')[1]}};
+    }catch(e){}
+  }
+  return {inlineData:{mimeType:f.type||'application/pdf',data:await readBase64(f)}};
+}
+var PROMPT='これは運送会社への配送依頼書（注文書・FAX・メモなど）です。書かれている配送先をすべて読み取り、次の形のJSON配列だけを返してください。\n'+
+ '[{"name":"届け先名","address":"住所（都道府県から。読み取れた範囲）","weight_kg":荷量をkgの数値（不明ならnull）,"tw_start":"時間指定の開始 HH:MM（なければnull）","tw_end":"時間指定の終了 HH:MM（なければnull）"}]\n'+
+ '読み取れない項目はnullにして、推測で補わないでください。トンやケースなどkg以外の単位は、書かれている数値と単位をそのまま使わず、kgに換算できるときだけ換算してください。';
+function parseGeminiJson(text){
+  var t=text.trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim(),j=JSON.parse(t);
+  if(!Array.isArray(j)){var k=Object.keys(j).find(function(x){return Array.isArray(j[x])});j=k?j[k]:[]}
+  return j.map(function(o){return {name:String(o.name||'').trim()||String(o.address||'').slice(0,14),addr:String(o.address||'').trim(),pos:null,
+    w:num(o.weight_kg),svc:null,tw0:parseTime(o.tw_start),tw1:parseTime(o.tw_end),msgs:[]}}).filter(function(o){return o.name||o.addr});
+}
+async function processImages(files){
+  var key=$('g-key').value.trim();
+  if(!key){status('Gemini APIキーを入力してください。','err');return}
+  if($('g-save').checked)store.set(KEY_GEM,key);else store.del(KEY_GEM);
+  var model=$('g-model').value.trim()||'gemini-3.6-flash';
+  status('注文書を読み取っています。30秒ほどかかります…');
+  try{
+    var parts=[{text:PROMPT}];
+    for(var i=0;i<files.length;i++)parts.push(await filePart(files[i]));
+    var text=await geminiRun(key,model,parts),items;
+    try{items=parseGeminiJson(text)}catch(e){throw new Error('読み取り結果を表にできませんでした。もう一度試してください。')}
+    if(!items.length){status('配送先が見つかりませんでした。','err');return}
+    await geocodeItems(items);
+    var wdef=num($('w-def').value)||0;
+    items.forEach(function(it){
+      if(!it.pos)it.msgs.push(it.addr?'位置が分かりません（住所を確認してください）':'住所がありません');
+      if(!(it.w>0)){if(wdef>0){it.w=wdef;it.msgs.push('荷量が読めなかったため仮に'+wdef+'kg')}else it.msgs.push('荷量がありません')}
+      it.ok=!!it.pos&&it.w>0;
+    });
+    pending={stops:items,veh:[]};status('読み取れました。内容を確認してください。','okk');showPreview();
+  }catch(e){status(e.message,'err')}
+}
+
+/* ---------- サンプル注文書（架空） ---------- */
+async function drawSample(){
+  try{await document.fonts.load('16px "Noto Sans JP"')}catch(e){}
+  var cv=$('smp-cv'),c=cv.getContext('2d'),F='"Noto Sans JP","Yu Gothic UI",sans-serif';
+  c.fillStyle='#fffef8';c.fillRect(0,0,900,760);c.strokeStyle='#333';c.lineWidth=2;c.strokeRect(20,20,860,720);
+  c.fillStyle='#111';c.font='bold 34px '+F;c.fillText('配 送 依 頼 書',320,80);
+  c.font='18px '+F;c.fillText('令和8年12月3日',680,120);c.fillText('株式会社サンプル商事（架空）　御中',40,120);
+  var rows=[['届け先','住所','荷量','時間指定'],
+   ['越谷食品卸','埼玉県越谷市南越谷1-11-4','650kg','9:00〜12:00'],
+   ['柏スーパー','千葉県柏市柏4-5-6','420kg','10:00〜13:00'],
+   ['船橋建材ショップ','千葉県船橋市本町2-3-4','900kg','13:00〜17:00'],
+   ['板橋スーパー本店','東京都板橋区板橋2-1-1','380kg','9:00〜11:00'],
+   ['練馬資材センター','東京都練馬区豊玉北5-2-1','720kg','指定なし'],
+   ['川口工場','埼玉県川口市栄町3-2-1','540kg','14:00〜17:00']];
+  var xs=[40,250,590,700,860],y=150,rh=70;
+  rows.forEach(function(r,i){
+    c.strokeRect(40,y+i*rh,820,rh);
+    if(i===0){c.fillStyle='#e8eef5';c.fillRect(41,y+1,818,rh-2)}
+    c.fillStyle='#111';c.font=(i?'20px ':'bold 20px ')+F;
+    r.forEach(function(t,k){c.fillText(t,xs[k]+8,y+i*rh+42)});
+  });
+  xs.slice(1,4).forEach(function(x){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+rows.length*rh);c.stroke()});
+  c.font='16px '+F;c.fillStyle='#555';c.fillText('※このページは試用のための架空の書類です。',40,720);
+}
+$('smp-make').addEventListener('click',async function(){$('smp-box').hidden=false;await drawSample()});
+$('smp-save').addEventListener('click',function(){$('smp-cv').toBlob(function(b){var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='サンプル注文書.png';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)})});
+$('smp-read').addEventListener('click',function(){$('smp-cv').toBlob(function(b){processImages([new File([b],'sample.png',{type:'image/png'})])},'image/png')});
+
+/* ---------- 画面の操作 ---------- */
+Array.prototype.forEach.call(document.querySelectorAll('.tab2'),function(b){
+  b.addEventListener('click',function(){
+    Array.prototype.forEach.call(document.querySelectorAll('.tab2'),function(x){x.setAttribute('aria-pressed',x===b)});
+    ['p-file','p-paste','p-img'].forEach(function(id){$(id).hidden=id!==b.getAttribute('data-pane')});
+  });
+});
+$('f-in').addEventListener('change',async function(e){
+  var files=Array.prototype.slice.call(e.target.files);if(!files.length)return;
+  status('読み込んでいます…');
+  try{await ingest(await readFiles(files))}catch(err){status(err.message,'err')}
+  e.target.value='';
+});
+$('p-go').addEventListener('click',async function(){
+  var t=$('p-text').value;if(!t.trim()){status('表を貼り付けてください。','err');return}
+  try{await ingest(parsePaste(t))}catch(err){status(err.message,'err')}
+});
+$('i-in').addEventListener('change',function(e){var files=Array.prototype.slice.call(e.target.files);if(files.length)processImages(files);e.target.value=''});
+document.addEventListener('click',function(e){
+  if(e.target.id==='imp-go')applyImport();
+  if(e.target.id==='imp-cancel'){pending=null;$('imp-result').innerHTML='';status('')}
+});
+})();
