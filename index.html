@@ -137,7 +137,7 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
     <div class="field"><label for="sc">サンプルの規模</label>
       <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
-    <div class="field"><label for="st">運行開始</label>
+    <div class="field"><label for="st">運行開始（全車の既定）</label>
       <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option></select></div>
     <div class="field"><label for="md">拘束時間の上限</label>
       <select id="md"><option value="780" selected>13時間（原則）</option><option value="900">15時間（上限）</option></select></div>
@@ -360,10 +360,10 @@ function buildScenario(seed,stops,V,source){
 
 /* ===== 1台分の運行シミュレーション ===== */
 function simulate(route,veh,S,opt,withEv){
-  var D=S.D,st=S.stops,t=opt.start,pos=0,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0,tempN=0;
+  var D=S.D,st=S.stops,t0=(veh.start!=null?veh.start:opt.start),t=t0,pos=0,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0,tempN=0;
   var ev=withEv?[]:null,rows=withEv?[]:null;
   function add(type,a,b,x){if(ev&&b>a)ev.push({type:type,a:a,b:b})}
-  if(!route.length){return {used:false,tempN:0,dist:0,drive:0,duty:0,finish:t,load:0,lateN:0,over:false,dutyOver:false,driveOver:false,feasible:true,cost:0,ev:ev||[],rows:rows||[],wait:0,svc:0,brk:0,depart:t}}
+  if(!route.length){return {used:false,start:t0,tempN:0,dist:0,drive:0,duty:0,finish:t,load:0,lateN:0,over:false,dutyOver:false,driveOver:false,feasible:true,cost:0,ev:ev||[],rows:rows||[],wait:0,svc:0,brk:0,depart:t}}
   add('load',t,t+LOAD_MIN);t+=LOAD_MIN;var depart=t;
   function go(to){
     var km=D[pos][to],m=km*60/SPEED;
@@ -379,9 +379,9 @@ function simulate(route,veh,S,opt,withEv){
     if(rows)rows.push({id:s.id,arrive:arrive,dep:t,late:late,bad:tbad});
   }
   go(0);
-  var duty=t-opt.start,over=load>veh.cap,dutyOver=duty>opt.maxDuty+.01,driveOver=drive>MAX_DRIVE+.01;
+  var duty=t-t0,over=load>veh.cap,dutyOver=duty>opt.maxDuty+.01,driveOver=drive>MAX_DRIVE+.01;
   var feasible=!over&&!dutyOver&&!driveOver&&lateN===0&&tempN===0;
-  return {used:true,tempN:tempN,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,feasible:feasible,
+  return {used:true,start:t0,tempN:tempN,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,feasible:feasible,
     cost:veh.kmCost*dist+WAGE*duty/60+FIXED,ev:ev||[],rows:rows||[],wait:wait,svc:svc,brk:brk,depart:depart};
 }
 
@@ -532,7 +532,8 @@ function renderMap(cur){
 }
 
 function renderVeh(cur){
-  var RANGE=900,ticks='';for(var h=0;h<=15;h+=3)ticks+='<span style="left:'+(h*60/RANGE*100)+'%">'+hm(opt.start+h*60)+'</span>';
+  var starts=S.vehicles.map(function(v){return v.start!=null?v.start:opt.start}),BASE=Math.min.apply(null,starts),RANGE=Math.max(900,Math.max.apply(null,starts)-BASE+opt.maxDuty+30),ticks='';
+  for(var h=0;h*60<=RANGE;h+=3)ticks+='<span style="left:'+(h*60/RANGE*100)+'%">'+hm(BASE+h*60)+'</span>';
   var h='<h2>車両ごとの運行<small>クリックで運行指示書を表示</small></h2><div class="legend"><span><i class="seg-load"></i>積込</span><span><i style="background:var(--accent)"></i>運転</span><span><i class="seg-svc"></i>荷降ろし</span><span><i class="seg-wait"></i>時間待ち</span><span><i class="seg-brk"></i>休憩</span><span><i style="border-left:2px dashed var(--bad);width:0;height:10px"></i>拘束上限</span></div><div class="axis">'+ticks+'</div>';
   S.vehicles.forEach(function(v,i){
     var x=cur.per[i],fl='';
@@ -546,11 +547,11 @@ function renderVeh(cur){
     }
     var segs='';
     x.ev.forEach(function(e){var cls=e.type==='drive'?'':'seg-'+e.type,bg=e.type==='drive'?'background:'+v.color+';':'';
-      segs+='<i class="'+cls+'" style="'+bg+'left:'+((e.a-opt.start)/RANGE*100)+'%;width:'+((e.b-e.a)/RANGE*100)+'%"></i>'});
+      segs+='<i class="'+cls+'" style="'+bg+'left:'+((e.a-BASE)/RANGE*100)+'%;width:'+((e.b-e.a)/RANGE*100)+'%"></i>'});
     h+='<div class="vrow'+(x.used?'':' unused')+'" data-act="sel" data-v="'+i+'"'+(sel===i?' aria-current="true"':'')+' tabindex="0" role="button">'+
       '<div class="vhead"><span class="dot" style="background:'+v.color+'"></span><b>'+v.name+'</b><span class="tag">'+vtag(v)+'</span><span class="mut">'+v.driver+'</span><span class="flags">'+(x.used?fl:'<span class="mut">未使用</span>')+'</span></div>'+
-      (x.used?'<div class="vmeta"><span>配送 <b>'+plans[mode].routes[i].length+'</b>件</span><span>積載 <b>'+x.load+'</b>/'+v.cap+'kg</span><span>走行 <b>'+x.dist.toFixed(0)+'</b>km</span><span>拘束 <b>'+hm(x.duty)+'</b></span><span>運転 <b>'+hm(x.drive)+'</b></span><span>帰着 <b>'+hm(x.finish)+'</b></span></div>':'')+
-      '<div class="tl">'+segs+'<span class="lim" style="left:'+(opt.maxDuty/RANGE*100)+'%"></span></div></div>';
+      (x.used?'<div class="vmeta"><span>開始 <b>'+hm(x.start)+'</b></span><span>配送 <b>'+plans[mode].routes[i].length+'</b>件</span><span>積載 <b>'+x.load+'</b>/'+v.cap+'kg</span><span>走行 <b>'+x.dist.toFixed(0)+'</b>km</span><span>拘束 <b>'+hm(x.duty)+'</b></span><span>運転 <b>'+hm(x.drive)+'</b></span><span>帰着 <b>'+hm(x.finish)+'</b></span></div>':'')+
+      '<div class="tl">'+segs+'<span class="lim" style="left:'+((x.start+opt.maxDuty-BASE)/RANGE*100)+'%"></span></div></div>';
   });
   $('veh').innerHTML=h;
 }
