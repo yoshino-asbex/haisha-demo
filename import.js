@@ -26,6 +26,7 @@ var SPEC_VEH={
   driver:['ドライバー名','ドライバー','運転者','乗務員'],
   vtemp:['温度帯','温度管理','冷凍冷蔵','架装','車種区分'],
   vstart:['運行開始時刻','運行開始','出庫時刻','出発時刻','開始時刻','始業時刻'],
+  vlunch:['昼休憩開始時刻','昼休憩開始','昼休み開始','昼休憩','休憩開始時刻'],
   kmcost:['距離あたり費用','距離あたり費用(円/km)','円/km','km単価','費用']
 };
 function canon(h){return String(h==null?'':h).replace(/[\s　]/g,'').replace(/（/g,'(').replace(/）/g,')').toLowerCase()}
@@ -96,7 +97,7 @@ function rowsToVehicles(rows,info){
     var cap=num(cell(r,c,'cap'));if(cap==null)continue;
     if(cap<=30)cap=cap*1000;
     var k=num(cell(r,c,'kmcost'));
-    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,temp:parseTemp(cell(r,c,'vtemp')),start:parseTime(cell(r,c,'vstart')),driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||((cap>=3000?CFG.km4:CFG.km2)+tempCost(parseTemp(cell(r,c,'vtemp'))))});
+    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,temp:parseTemp(cell(r,c,'vtemp')),start:parseTime(cell(r,c,'vstart')),lunchFrom:parseTime(cell(r,c,'vlunch')),driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||((cap>=3000?CFG.km4:CFG.km2)+tempCost(parseTemp(cell(r,c,'vtemp'))))});
   }
   return out;
 }
@@ -189,7 +190,7 @@ function showPreview(){
     h+='<tr><td class="r">'+(i+1)+'</td><td class="name">'+esc(it.name)+'</td><td class="name">'+esc(it.addr)+'</td><td class="r">'+(it.w!=null?it.w+'kg':'')+'</td><td>'+tempLabel(it.temp||0,false)+'</td><td>'+twText(it)+'</td><td class="name">'+(it.pos?esc(it.posNote||(it.pos.lat.toFixed(4)+', '+it.pos.lon.toFixed(4))):'')+'</td><td class="name">'+st+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  if(p.veh.length)h+='<p class="small">車両：'+p.veh.map(function(v){return esc(v.name)+'('+v.cap+'kg'+(v.temp?'・'+TEMP[v.temp]:'')+(v.start!=null?'・'+hm(v.start)+'開始':'')+')'}).join('、')+'</p>';
+  if(p.veh.length)h+='<p class="small">車両：'+p.veh.map(function(v){return esc(v.name)+'('+v.cap+'kg'+(v.temp?'・'+TEMP[v.temp]:'')+(v.start!=null?'・'+hm(v.start)+'開始':'')+(v.lunchFrom!=null?'・昼休憩'+hm(v.lunchFrom)+'〜':'')+')'}).join('、')+'</p>';
   h+='<p><button type="button" id="imp-go" class="primary"'+(okN?'':' disabled')+'>'+okN+'件で配車する</button> <button type="button" id="imp-cancel">やめる</button>'+(ng?' <span class="bad small">'+ng+'件は使えません</span>':'')+'</p></div>';
   $('imp-result').innerHTML=h;
 }
@@ -210,7 +211,7 @@ async function applyImport(){
     });
     var V=[],wT=[0,0,0];
     stops.forEach(function(x,k){if(k)wT[x.temp||0]+=x.w});
-    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',temp:v.temp||0,start:v.start==null?null:v.start,cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
+    if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',temp:v.temp||0,start:v.start==null?null:v.start,lunchFrom:v.lunchFrom==null?null:v.lunchFrom,cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
     else{
       var n4=num($('n4').value),n2=num($('n2').value),nc=num($('n-c').value),nf=num($('n-f').value),cap=CFG.cap4;
       if(nf==null)nf=wT[2]>0?Math.ceil((wT[2]+(CFG.mix?wT[1]:0))*1.3/cap):0;
@@ -249,7 +250,7 @@ $('tpl-stop').addEventListener('click',function(){
    '板橋倉庫,東京都板橋区板橋2-1-1,35.7510,139.7090,380,,,,冷凍\n');
 });
 $('tpl-veh').addEventListener('click',function(){
-  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km),温度帯,運行開始時刻\n1号車,4000,山田,38,常温,08:00\n2号車,4000,佐藤,46,冷蔵,07:00\n3号車,2000,鈴木,53,冷凍,09:00\n');
+  download('車両ひな形.csv','﻿車両名,積載量(kg),ドライバー名,距離あたり費用(円/km),温度帯,運行開始時刻,昼休憩開始時刻\n1号車,4000,山田,38,常温,08:00,11:30\n2号車,4000,佐藤,46,冷蔵,07:00,11:00\n3号車,2000,鈴木,53,冷凍,09:00,12:30\n');
 });
 
 /* ---------- Gemini（注文書の画像） ---------- */

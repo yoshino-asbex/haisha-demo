@@ -208,7 +208,7 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
           <div class="field"><label for="c-cont">連続運転の上限(時間)</label><input id="c-cont" type="number" min="1" max="12" step="0.5"></div>
           <div class="field"><label for="c-brk">連続運転後の休憩(分)</label><input id="c-brk" type="number" min="0" max="120" step="5"></div>
           <div class="field"><label for="c-lunch">昼休憩(分)　0で休憩なし</label><input id="c-lunch" type="number" min="0" max="120" step="5"></div>
-          <div class="field"><label for="c-lunchfrom">昼休憩を取り始める時刻</label><input id="c-lunchfrom" type="time"></div>
+          <div class="field"><label for="c-lunchfrom">昼休憩を取り始める時刻（全車の既定）</label><input id="c-lunchfrom" type="time"></div>
           <div class="field"><label for="c-drive">運転時間の上限(時間/日)</label><input id="c-drive" type="number" min="1" max="16" step="0.5"></div>
         </fieldset>
         <fieldset><legend>費用</legend>
@@ -367,7 +367,7 @@ function simulate(route,veh,S,opt,withEv){
   add('load',t,t+LOAD_MIN);t+=LOAD_MIN;var depart=t;
   function go(to){
     var km=D[pos][to],m=km*60/SPEED;
-    if(!lunch&&t>=LUNCH_FROM){add('brk',t,t+LUNCH_MIN);t+=LUNCH_MIN;brk+=LUNCH_MIN;lunch=true;cont=0}
+    if(!lunch&&LUNCH_MIN>0&&t>=(veh.lunchFrom!=null?veh.lunchFrom:LUNCH_FROM)){add('brk',t,t+LUNCH_MIN);t+=LUNCH_MIN;brk+=LUNCH_MIN;lunch=true;cont=0}
     if(cont+m>CONT_MAX){add('brk',t,t+BREAK_MIN);t+=BREAK_MIN;brk+=BREAK_MIN;cont=0}
     add('drive',t,t+m);t+=m;cont+=m;drive+=m;dist+=km;pos=to;
   }
