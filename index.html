@@ -209,7 +209,7 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
           <div class="field"><label for="c-brk">連続運転後の休憩(分)</label><input id="c-brk" type="number" min="0" max="120" step="5"></div>
           <div class="field"><label for="c-lunch">昼休憩の長さ(分)（全車の既定）　0で休憩なし</label><input id="c-lunch" type="number" min="0" max="120" step="5"></div>
           <div class="field"><label for="c-lunchfrom">昼休憩を取り始める時刻（全車の既定）</label><input id="c-lunchfrom" type="time"></div>
-          <div class="field"><label for="c-drive">運転時間の上限(時間/日)</label><input id="c-drive" type="number" min="1" max="16" step="0.5"></div>
+          <div class="field"><label for="c-drive">運転時間の上限(時間/日)（全車の既定）</label><input id="c-drive" type="number" min="1" max="16" step="0.5"></div>
         </fieldset>
         <fieldset><legend>費用</legend>
           <div class="field"><label for="c-km4">4t車の費用(円/km)</label><input id="c-km4" type="number" min="0" max="500" step="1"></div>
@@ -322,6 +322,7 @@ var SCEN={'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
 var TEMP=['常温','冷蔵','冷凍'];
 function tempCost(t){return t===2?CFG.kmFro:t===1?CFG.kmCool:0}
 function compat(veh,s){var st=s.temp||0,vt=veh.temp||0;return CFG.mix?vt>=st:vt===st}
+function driveLimit(v){return v.maxDrive!=null?v.maxDrive:MAX_DRIVE}
 function dutyLimit(v){return v.maxDuty!=null?v.maxDuty:opt.maxDuty}
 function vtag(v){return v.cls+(v.temp?'・'+TEMP[v.temp]:'')}
 function tempLabel(t,bad){return (t?'<span class="tchip t'+t+'">'+TEMP[t]+'</span>':'常温')+(bad?' <span class="bad">⚠この車両では運べません</span>':'')}
@@ -381,7 +382,7 @@ function simulate(route,veh,S,opt,withEv){
     if(rows)rows.push({id:s.id,arrive:arrive,dep:t,late:late,bad:tbad});
   }
   go(0);
-  var duty=t-t0,over=load>veh.cap,dutyOver=duty>dutyLimit(veh)+.01,driveOver=drive>MAX_DRIVE+.01;
+  var duty=t-t0,over=load>veh.cap,dutyOver=duty>dutyLimit(veh)+.01,driveOver=drive>driveLimit(veh)+.01;
   var feasible=!over&&!dutyOver&&!driveOver&&lateN===0&&tempN===0;
   return {used:true,start:t0,tempN:tempN,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,feasible:feasible,
     cost:veh.kmCost*dist+WAGE*duty/60+FIXED,ev:ev||[],rows:rows||[],wait:wait,svc:svc,brk:brk,depart:depart};
@@ -544,7 +545,7 @@ function renderVeh(cur){
       if(x.tempN)fl+='<span class="badge ng">温度帯違い '+x.tempN+'件</span>';
       if(x.over)fl+='<span class="badge ng">積載超過 +'+(x.load-v.cap)+'kg</span>';
       if(x.dutyOver)fl+='<span class="badge ng">拘束超過 +'+dur(x.duty-dutyLimit(v))+'</span>';
-      if(x.driveOver)fl+='<span class="badge ng">運転超過</span>';
+      if(x.driveOver)fl+='<span class="badge ng">運転超過 +'+dur(x.drive-driveLimit(v))+'</span>';
       if(!fl)fl='<span class="badge ok">条件OK</span>';
     }
     var segs='';
