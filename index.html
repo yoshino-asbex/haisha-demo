@@ -134,14 +134,15 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
   </div>
 
   <div class="controls">
-    <div class="field"><label for="sc">規模</label>
+    <div class="field"><label for="sc">サンプルの規模</label>
       <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option></select></div>
-    <div class="field"><label for="seed">データ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
+    <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始</label>
       <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option></select></div>
     <div class="field"><label for="md">拘束時間の上限</label>
       <select id="md"><option value="780" selected>13時間（原則）</option><option value="900">15時間（上限）</option></select></div>
-    <button id="regen" type="button">データを入れ替える</button>
+    <button id="regen" type="button">サンプルを入れ替える</button>
+    <button id="back-sample" type="button" hidden>サンプルに戻す</button>
     <button id="run" type="button" class="primary">自動配車を実行</button>
   </div>
 
@@ -595,7 +596,7 @@ document.addEventListener('change',function(e){
 /* ===== 起動・操作 ===== */
 function readOpt(){opt={start:+$('st').value,maxDuty:+$('md').value}}
 function setup(){
-  readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SAMPLE_SUB;plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
+  readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SAMPLE_SUB;setSampleMode(true);plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
 }
 async function run(){
   if(solving)return;solving=true;readOpt();var b=$('run');b.disabled=true;
@@ -605,8 +606,11 @@ async function run(){
   var best=0,bn=-1;res.routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();
 }
 $('run').addEventListener('click',run);
+function setSampleMode(on){['sc','seed','regen'].forEach(function(id){$(id).disabled=!on});$('back-sample').hidden=on}
 $('regen').addEventListener('click',function(){var s=$('seed');s.value=((+s.value||1)%999)+1;setup();render();run()});
-['sc','st','md'].forEach(function(id){$(id).addEventListener('change',function(){setup();render();run()})});
+$('sc').addEventListener('change',function(){setup();render();run()});
+['st','md'].forEach(function(id){$(id).addEventListener('change',function(){reapply()})});
+$('back-sample').addEventListener('click',function(){setup();render();run()});
 $('seed').addEventListener('change',function(){setup();render();run()});
 $('tab-auto').addEventListener('click',function(){mode='auto';render()});
 $('tab-man').addEventListener('click',function(){mode='man';render()});

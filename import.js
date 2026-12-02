@@ -225,6 +225,7 @@ async function applyImport(){
     readOpt();
     S=buildScenario(1,stops,V,'import');
     plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';
+    setSampleMode(false);
     $('sub').textContent='取り込んだデータ：配送先 '+(stops.length-1)+'件・車両 '+V.length+'台（出発地：'+dname+'）';
     status('取り込みました。自動配車を計算しています…','okk');
     render();await run();
