@@ -92,7 +92,7 @@ function rowsToVehicles(rows,info){
     var cap=num(cell(r,c,'cap'));if(cap==null)continue;
     if(cap<=30)cap=cap*1000;
     var k=num(cell(r,c,'kmcost'));
-    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||(cap>=3000?38:28)});
+    out.push({name:String(cell(r,c,'vname')||'').trim()||((out.length+1)+'号車'),cap:cap,driver:String(cell(r,c,'driver')||'').trim()||('ドライバー'+String.fromCharCode(65+out.length%26)),kmCost:k||(cap>=3000?CFG.km4:CFG.km2)});
   }
   return out;
 }
@@ -201,16 +201,16 @@ async function applyImport(){
     if(!depot){status('出発地の住所から位置を調べられませんでした。住所を確認してください。','err');if(btn)btn.disabled=false;return}
     var stops=[{id:0,name:dname,lat:depot.lat,lon:depot.lon}],id=0;
     p.stops.filter(function(x){return x.ok}).forEach(function(it){id++;
-      var svc=it.svc>0?it.svc:5*Math.round((10+it.w/60)/5);
-      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,svc:svc,tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1});
+      var svc=it.svc>0?it.svc:autoSvc(it.w);
+      stops.push({id:id,name:it.name,area:'',lat:it.pos.lat,lon:it.pos.lon,w:it.w,svc:svc,svcAuto:!(it.svc>0),tw0:it.tw0==null?0:it.tw0,tw1:it.tw1==null?1440:it.tw1});
     });
     var total=stops.reduce(function(s,x){return s+(x.w||0)},0),V=[];
     if(p.veh.length){p.veh.forEach(function(v,i){V.push({idx:i,name:v.name,cls:v.cap>=1000?(Math.round(v.cap/100)/10)+'t':v.cap+'kg',cap:v.cap,kmCost:v.kmCost,driver:v.driver,color:COLORS[i%COLORS.length]})})}
     else{
       var n4=num($('n4').value),n2=num($('n2').value);
-      if(n4==null&&n2==null){n4=Math.max(1,Math.ceil(total*1.3/4000));n2=Math.ceil(n4/2)}
+      if(n4==null&&n2==null){n4=Math.max(1,Math.ceil(total*1.3/CFG.cap4));n2=Math.ceil(n4/2)}
       n4=n4||0;n2=n2||0;
-      for(var i=0;i<n4+n2;i++){var b=i<n4;V.push({idx:i,name:(i+1)+'号車',cls:b?'4t':'2t',cap:b?4000:2000,kmCost:b?38:28,driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length]})}
+      for(var i=0;i<n4+n2;i++)V.push(mkVehicle(i,i<n4));
     }
     if(!V.length){status('車両が0台です。台数を入れてください。','err');if(btn)btn.disabled=false;return}
     readOpt();
