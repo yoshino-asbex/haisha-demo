@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 var KEY_GEM='ai-shindan-gemini-key', KEY_GEO='haisha-geocache-v1', KEY_MODEL='haisha-gemini-model';
-var MAX_STOPS=150;
+var MAX_STOPS=300;
 var store={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}},del:function(k){try{localStorage.removeItem(k)}catch(e){}}};
 var $=function(id){return document.getElementById(id)};
 var pending=null,lastTables=null,lastOver={},mapOpen=false;

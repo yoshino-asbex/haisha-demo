@@ -141,7 +141,7 @@ td select[data-act]{max-width:9em}
 
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
-      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
+      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始（全車の既定）</label>
       <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
@@ -206,6 +206,7 @@ td select[data-act]{max-width:9em}
         <fieldset><legend>走行・作業</legend>
           <div class="field"><label for="c-speed">平均時速(km/h)</label><input id="c-speed" type="number" min="5" max="80" step="1"></div>
           <div class="field"><label for="c-road">道路距離の倍率（直線距離に対して）</label><input id="c-road" type="number" min="1" max="2" step="0.05"></div>
+          <div class="field"><label for="c-osrm">距離の求め方</label><select id="c-osrm"><option value="0">直線距離×倍率（簡易・高速）</option><option value="1">実際の道路距離（OpenStreetMap・OSRM公開サーバー。配送先の位置を外部に送ります）</option></select></div>
           <div class="field"><label for="c-load">積込時間(分)</label><input id="c-load" type="number" min="0" max="180" step="5"></div>
           <div class="field"><label for="c-sbase">荷降ろし 基本時間(分)</label><input id="c-sbase" type="number" min="0" max="120" step="1"></div>
           <div class="field"><label for="c-sper">荷降ろし 100kgあたりの追加(分)</label><input id="c-sper" type="number" min="0" max="30" step="0.1"></div>
@@ -280,7 +281,7 @@ td select[data-act]{max-width:9em}
 var SPEED=28, ROAD=1.3, LOAD_MIN=30, LUNCH_MIN=60, LUNCH_FROM=690, BREAK_MIN=30, CONT_MAX=240, MAX_DRIVE=540;
 var FIXED=3000, WAGE=2200, BANDS=[], MINPEN=10000;
 /* ===== 計算条件（お客様が変更できる設定） ===== */
-var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000,kmCool:8,kmFro:15,mix:1,bm0:420,bm1:540,bmf:100,be0:1020,be1:1140,bef:100,level:0};
+var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000,kmCool:8,kmFro:15,mix:1,osrm:0,bm0:420,bm1:540,bmf:100,be0:1020,be1:1140,bef:100,level:0};
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
 function applyCfg(){SPEED=CFG.speed;ROAD=CFG.road;LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
@@ -297,7 +298,7 @@ function fillCfg(){
   var $=function(id){return document.getElementById(id)};
   $('c-speed').value=CFG.speed;$('c-road').value=CFG.road;$('c-load').value=CFG.load;$('c-sbase').value=CFG.sbase;$('c-sper').value=CFG.sper;
   $('c-cont').value=CFG.cont/60;$('c-brk').value=CFG.brk;$('c-lunch').value=CFG.lunch;$('c-lunchfrom').value=pad(Math.floor(CFG.lunchFrom/60))+':'+pad(CFG.lunchFrom%60);$('c-drive').value=CFG.drive/60;
-  $('c-wage').value=CFG.wage;$('c-fixed').value=CFG.fixed;$('c-km4').value=CFG.km4;$('c-km2').value=CFG.km2;$('c-cap4').value=CFG.cap4;$('c-cap2').value=CFG.cap2;$('c-kmcool').value=CFG.kmCool;$('c-kmfro').value=CFG.kmFro;$('c-mix').value=CFG.mix;$('c-level').value=CFG.level;$('c-ng').value=NGTXT;$('c-cont').value=CFG.cont/60;$('c-drive').value=CFG.drive/60;$('c-bm0').value=CFG.bm0/60;$('c-bm1').value=CFG.bm1/60;$('c-be0').value=CFG.be0/60;$('c-be1').value=CFG.be1/60;
+  $('c-wage').value=CFG.wage;$('c-fixed').value=CFG.fixed;$('c-km4').value=CFG.km4;$('c-km2').value=CFG.km2;$('c-cap4').value=CFG.cap4;$('c-cap2').value=CFG.cap2;$('c-kmcool').value=CFG.kmCool;$('c-kmfro').value=CFG.kmFro;$('c-mix').value=CFG.mix;$('c-level').value=CFG.level;$('c-osrm').value=CFG.osrm;$('c-ng').value=NGTXT;$('c-cont').value=CFG.cont/60;$('c-drive').value=CFG.drive/60;$('c-bm0').value=CFG.bm0/60;$('c-bm1').value=CFG.bm1/60;$('c-be0').value=CFG.be0/60;$('c-be1').value=CFG.be1/60;
 }
 function readCfg(){
   var $=function(id){return document.getElementById(id)};
@@ -307,18 +308,18 @@ function readCfg(){
     if(HRS[k]){v=v*60;r=[r[0]*60,r[1]*60]}
     if(!isFinite(v)||v<r[0]||v>r[1]){bad.push(k);n[k]=CFG[k]}else n[k]=v;
   });
-  n.mix=$('c-mix').value==='1'?1:0;NGTXT=$('c-ng').value.trim();parseNG(NGTXT);try{localStorage.setItem(NG_KEY,NGTXT)}catch(e){}n.level=+$('c-level').value||0;
+  n.mix=$('c-mix').value==='1'?1:0;NGTXT=$('c-ng').value.trim();parseNG(NGTXT);try{localStorage.setItem(NG_KEY,NGTXT)}catch(e){}n.level=+$('c-level').value||0;n.osrm=$('c-osrm').value==='1'?1:0;
   var t=($('c-lunchfrom').value||'').match(/^(\d{1,2}):(\d{2})$/);n.lunchFrom=t?(+t[1])*60+(+t[2]):CFG.lunchFrom;
   Object.keys(n).forEach(function(k){CFG[k]=n[k]});
   applyCfg();try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}
   return bad;
 }
 function renderAssumptions(){
-  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／道路距離は直線距離の'+CFG.road+'倍／積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
+  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／'+(CFG.osrm?'距離は実際の道路距離（OpenStreetMap／OSRM）、時間は距離÷平均時速／':'道路距離は直線距離の'+CFG.road+'倍／')+'積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
    (CFG.lunch?'昼休憩'+CFG.lunch+'分（'+hm(CFG.lunchFrom)+'以降の最初の移動前）／':'昼休憩なし／')+
    (BANDS.length?'時間帯別の速度：'+BANDS.map(function(b){return hm(b[0])+'〜'+hm(b[1])+'は'+Math.round(b[2]*100)+'%'}).join('、')+'／':'')+(NGPAIRS.length?'混載禁止：'+NGPAIRS.map(function(p){return p[0]+'と'+p[1]}).join('、')+'／':'')+(CFG.level?'稼働の平準化あり（拘束時間の偏りを小さくします）／':'')+'連続運転'+(CFG.cont/60)+'時間ごとに'+CFG.brk+'分休憩／運転は1日'+(CFG.drive/60)+'時間以内／拘束は'+(opt.maxDuty/60)+'時間以内。</div>'+
    '<div>費用の概算：4t車'+CFG.km4+'円/km・2t車'+CFG.km2+'円/km、人件費'+CFG.wage.toLocaleString('ja-JP')+'円/時間、車両ごとに'+CFG.fixed.toLocaleString('ja-JP')+'円/日（冷蔵車は+'+CFG.kmCool+'円/km、冷凍車は+'+CFG.kmFro+'円/km）。</div><div>温度帯：冷凍・冷蔵の荷は、対応する車両にだけ積みます。'+(CFG.mix?'冷凍車は冷蔵・常温の荷も、冷蔵車は常温の荷も運べるものとします。':'車両は自分の温度帯の荷だけを運びます。')+'</div>';
-  var e=document.getElementById('assume');if(e)e.innerHTML=h;
+  h+=(CFG.osrm&&ROAD_MSG?'<div class="bad">'+esc(ROAD_MSG)+'</div>':'');var e=document.getElementById('assume');if(e)e.innerHTML=h;
 }
 var DAYS=null,curDay=0;
 function dayStash(){if(!DAYS)return;var d=DAYS[curDay];d.S=S;d.plans={auto:plans.auto,man:plans.man};d.sel=sel;d.edited=edited}
@@ -356,7 +357,7 @@ function my(lat){var s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s
 var SAMPLE_SUB_NIGHT='埼玉県草加市のデポから、21:00に出発して夜間（翌朝まで）に配送するサンプルです（データは架空）。時間指定は「翌」＝日をまたぐ時刻です。';
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
 var TWSN=[[1260,1500,35],[1320,1560,20],[1380,1620,15],[1500,1740,15],[1260,1740,15]];
-var SCEN={'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
+var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
 
 
 /* ===== 温度帯（常温・冷蔵・冷凍） ===== */
@@ -398,7 +399,7 @@ function makeScenario(seed,key){
     stops.push({id:i,name:p[0]+SUFFIX[(r()*SUFFIX.length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
   }
   var V=[],big=Math.ceil(cfg.v*.6);
-  for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big,SAMPLE_TEMPS[i%SAMPLE_TEMPS.length]));
+  for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big,(cfg.temps||SAMPLE_TEMPS)[i%(cfg.temps||SAMPLE_TEMPS).length]));
   var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=q<.12?2:q<.30?1:0}});
   return buildScenario(seed,stops,V,'sample');
 }
@@ -507,7 +508,7 @@ function solve(S,opt,onProg,prev){
     un=insertAll(ids);
     var cost=R.reduce(function(s,x){return s+x.obj},0);
     var best={routes:routes.map(function(x){return x.slice()}),cost:cost};
-    var ITER=70000,CH=3500,it=0,canTrips=V.some(function(v){return vnum(v.trips)&&v.trips>1});
+    var ITER=Math.min(250000,Math.max(70000,S.nDel*2000)),CH=3500,it=0,canTrips=V.some(function(v){return vnum(v.trips)&&v.trips>1});
     function anyLocked(arr,lo,hi){for(var z=lo;z<=hi;z++)if(locks[arr[z]]!==undefined)return true;return false}
     function chunk(){
       for(var k=0;k<CH&&it<ITER;k++,it++){
@@ -611,9 +612,107 @@ function render(){
    kpi('平均積載率',Math.round(t.rate*100),'%','<span class="mut">使用車両の積載量に対して</span>')+
    kpi('条件違反',t.viol,'件','<span class="'+vc+'">'+(t.viol?'遅れ・超過・未割当の合計':'時間指定・積載・拘束・運転・車両の上限すべてOK')+'</span>')+
    '</div>';
-  renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();
+  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();if(CFG.osrm)loadGeoms();
 }
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
+
+/* ===== 実際の道路距離・道路ルート（OSRM公開サーバー） ===== */
+var ROADCACHE={},ROAD_MSG='',GEOCACHE={},geoBusy=false,lastCur=null;
+var OSRM='https://router.project-osrm.org';
+var sleepMs=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+async function osrmJson(url){
+  for(var a=0;a<3;a++){
+    var ctl=new AbortController(),tm=setTimeout(function(){ctl.abort()},25000);
+    try{var res=await fetch(url,{signal:ctl.signal});clearTimeout(tm);
+      if(res.ok)return await res.json();
+      if(res.status!==429&&res.status<500)throw new Error('HTTP '+res.status);
+    }catch(e){clearTimeout(tm);if(a===2)throw e}
+    await sleepMs(1200*(a+1));
+  }
+  throw new Error('応答がありません');
+}
+function pkey(p){return p.lat.toFixed(5)+','+p.lon.toFixed(5)}
+async function ensureRoad(Sx,onProg){
+  if(!CFG.osrm||Sx.roadDone)return true;
+  var st=Sx.stops,n=st.length,key=st.map(pkey).join(';');
+  if(ROADCACHE[key]){Sx.D=ROADCACHE[key];Sx.roadDone=true;ROAD_MSG='';return true}
+  var B=50,D=st.map(function(a){return st.map(function(b){return hav(a,b)})}),cnt=0,total=Math.pow(Math.ceil(n/B),2);
+  try{
+    for(var i=0;i<n;i+=B)for(var j=0;j<n;j+=B){
+      var src=st.slice(i,i+B),dst=st.slice(j,j+B);
+      var coords=src.concat(dst).map(function(p){return p.lon.toFixed(6)+','+p.lat.toFixed(6)}).join(';');
+      var si=src.map(function(_,k){return k}).join(';'),di=dst.map(function(_,k){return src.length+k}).join(';');
+      var r=await osrmJson(OSRM+'/table/v1/driving/'+coords+'?annotations=distance&sources='+si+'&destinations='+di);
+      if(r.code!=='Ok')throw new Error(r.code);
+      r.distances.forEach(function(row,a){row.forEach(function(m,b){if(m!=null)D[i+a][j+b]=m/1000})});
+      cnt++;if(onProg)onProg(cnt/total);
+      if(total>1)await sleepMs(300);
+    }
+  }catch(e){ROAD_MSG='実際の道路距離を取得できなかったため、直線距離×倍率で計算しています（'+e.message+'）';return false}
+  ROADCACHE[key]=D;Sx.D=D;Sx.roadDone=true;ROAD_MSG='';return true;
+}
+function geoKey(pts){return pts.map(pkey).join(';')}
+function geomTodo(){
+  var out=[];if(!S||!plans[mode])return out;
+  S.vehicles.forEach(function(v,i){var rt=plans[mode].routes[i];if(!rt||!rt.length)return;
+    var DP=S.stops[homeOf(v,S)],pts=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]);
+    if(pts.length>100)return;var k=geoKey(pts);if(!GEOCACHE[k])out.push({key:k,pts:pts})});
+  return out;
+}
+async function loadGeoms(){
+  if(!CFG.osrm||geoBusy)return;geoBusy=true;
+  try{
+    var todo=geomTodo();
+    while(todo.length&&CFG.osrm){
+      var t=todo[0];
+      try{
+        var r=await osrmJson(OSRM+'/route/v1/driving/'+t.pts.map(function(p){return p.lon.toFixed(6)+','+p.lat.toFixed(6)}).join(';')+'?overview=simplified&geometries=geojson');
+        GEOCACHE[t.key]=(r.code==='Ok'&&r.routes&&r.routes[0])?r.routes[0].geometry.coordinates:'x';
+      }catch(e){GEOCACHE[t.key]='x'}
+      if(lastCur)renderMap(lastCur);
+      todo=geomTodo();await sleepMs(250);
+    }
+  }finally{geoBusy=false}
+}
+
+/* ===== 並列計算（Web Worker）。複数の計算を同時に走らせて、いちばん良い案を採用する ===== */
+function workerSource(){
+  var fns=[rng,vnum,homeOf,normRoute,tempOk,allowOk,compat,driveLimit,dutyLimit,travelMin,simulate,solve].map(function(f){return f.toString()}).join('\n');
+  return fns+'\nonmessage=function(e){var m=e.data;Object.assign(self,m.G);solve(m.S,m.opt,function(p){postMessage({p:p})},m.prev).then(function(res){postMessage({done:res})}).catch(function(er){postMessage({err:String(er)})})};';
+}
+function planScore(Sx,optx,r){
+  var c=r.un.length*1e7;
+  r.routes.forEach(function(rt,i){var x=simulate(rt,Sx.vehicles[i],Sx,optx);c+=x.obj+(x.feasible?0:1e6)});
+  return c;
+}
+var LAST_PAR=0;
+function solveParallel(Sx,optx,onProg,prev){
+  return new Promise(function(resolve){
+    var direct=function(){LAST_PAR=1;solve(Sx,optx,onProg,prev).then(resolve)};
+    if(typeof Worker==='undefined'||typeof Blob==='undefined'||typeof URL==='undefined'){direct();return}
+    var K=Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-1)),url,ws=[],res=[],prog=[],done=0,failed=false;
+    try{url=URL.createObjectURL(new Blob([workerSource()],{type:'text/javascript'}))}catch(e){direct();return}
+    function stopAll(){ws.forEach(function(w){try{w.terminate()}catch(e){}});try{URL.revokeObjectURL(url)}catch(e){}}
+    function fallback(){if(failed)return;failed=true;stopAll();direct()}
+    function finish(){
+      if(failed)return;stopAll();var best=null;
+      res.forEach(function(r){var sc=planScore(Sx,optx,r);if(!best||sc<best.sc)best={sc:sc,r:r}});
+      LAST_PAR=K;resolve(best.r);
+    }
+    var G={SPEED:SPEED,ROAD:ROAD,LOAD_MIN:LOAD_MIN,LUNCH_MIN:LUNCH_MIN,LUNCH_FROM:LUNCH_FROM,BREAK_MIN:BREAK_MIN,CONT_MAX:CONT_MAX,MAX_DRIVE:MAX_DRIVE,WAGE:WAGE,FIXED:FIXED,BANDS:BANDS,MINPEN:MINPEN,NGPAIRS:NGPAIRS,CFG:{level:CFG.level,mix:CFG.mix},opt:optx};
+    try{
+      for(var k=0;k<K;k++)(function(k){
+        var w=new Worker(url);ws.push(w);prog[k]=0;
+        w.onmessage=function(e){var m=e.data;
+          if(m.p!=null){prog[k]=m.p;onProg(prog.reduce(function(a,b){return a+b},0)/K)}
+          else if(m.done){res.push(m.done);if(++done===K)finish()}
+          else if(m.err)fallback()};
+        w.onerror=function(){fallback()};
+        w.postMessage({G:G,S:Object.assign({},Sx,{seed:Sx.seed+k*101}),opt:optx,prev:prev&&{routes:prev.routes,un:prev.un}});
+      })(k);
+    }catch(e){fallback()}
+  });
+}
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
@@ -631,7 +730,7 @@ function renderMap(cur){
   var lines='',dots='';
   S.vehicles.forEach(function(v,i){
     var rt=plans[mode].routes[i];if(!rt.length)return;
-    var DP=S.stops[homeOf(v,S)],pl=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]).map(function(p){return X(p)+','+Y(p)}).join(' ');
+    var DP=S.stops[homeOf(v,S)],pts=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]),gm=CFG.osrm&&GEOCACHE[geoKey(pts)],pl=(gm&&gm!=='x'?gm.map(function(c){return {lon:c[0],lat:c[1]}}):pts).map(function(p){return X(p)+','+Y(p)}).join(' ');
     var dim=sel!==i&&sel!==null,vio=!cur.per[i].feasible;
     lines+='<polyline points="'+pl+'" fill="none" stroke="'+v.color+'" stroke-width="'+(dim?1.5:3)+'" opacity="'+(dim?.3:.9)+'" stroke-linejoin="round"'+(vio?' stroke-dasharray="6 4"':'')+'/>';
     var nn=0;rt.forEach(function(id,k){if(id===0)return;nn++;var s=S.stops[id],late=cur.per[i].rows[k]&&cur.per[i].rows[k].late;
@@ -641,7 +740,7 @@ function renderMap(cur){
   plans[mode].un.forEach(function(id){var s=S.stops[id];
     dots+='<g><circle cx="'+X(s)+'" cy="'+Y(s)+'" r="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="2.5"/><text x="'+X(s)+'" y="'+(+Y(s)+4)+'" font-size="11" font-weight="700" fill="var(--bad)" text-anchor="middle">!</text><title>未割当: '+esc(s.name)+'</title></g>'});
   [0].concat(S.depotIds||[]).forEach(function(did){var DP0=S.stops[did];dots+='<rect x="'+(X(DP0)-9)+'" y="'+(Y(DP0)-9)+'" width="18" height="18" rx="3" fill="var(--ink)"/><text x="'+X(DP0)+'" y="'+(+Y(DP0)-14)+'" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle" stroke="var(--surface)" stroke-width="3" paint-order="stroke">'+esc(DP0.name)+'</text>'});
-  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり／水色の輪＝冷蔵・青の輪＝冷凍</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
+  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり／水色の輪＝冷蔵・青の輪＝冷凍'+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
 }
 
 function renderVeh(cur){
@@ -833,8 +932,9 @@ function setup(){
 }
 async function run(){
   if(solving)return;solving=true;readOpt();var b=$('run');b.disabled=true;
+  if(CFG.osrm){b.textContent='道路距離を取得中…';await ensureRoad(S,function(p){b.textContent='道路距離を取得中… '+Math.round(p*100)+'%'})}
   plans.man=manualPlan(S,opt);
-  var res=await solve(S,opt,function(p){b.textContent='計算中… '+Math.round(p*100)+'%'},plans.auto);
+  var res=await solveParallel(S,opt,function(p){b.textContent='計算中… '+Math.round(p*100)+'%'},plans.auto);
   plans.auto=res;edited=false;mode='auto';if(DAYS)DAYS[curDay].solved=true;b.disabled=false;b.textContent='自動配車を実行';solving=false;
   var best=0,bn=-1;res.routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();
 }
