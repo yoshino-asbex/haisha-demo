@@ -82,13 +82,14 @@ function parseTime(v){
   if(v==null||v==='')return null;
   if(typeof v==='number'){if(v>=0&&v<1)return Math.round(v*1440);if(v>=1&&v<=24&&v===Math.floor(v))return v*60;return null}
   var t=half(v).match(/(\d{1,2})\s*[:時]\s*(\d{1,2})?/);
-  if(t)return (+t[1])*60+(+(t[2]||0));
+  if(t)return (+t[1])*60+(+(t[2]||0))+(/翌/.test(String(v))?1440:0);
   var t2=half(v).match(/^\s*(\d{1,2})\s*$/);return t2&&+t2[1]<=24?(+t2[1])*60:null;
 }
+function fixEnd(a,b){return a!=null&&b!=null&&b<a?b+1440:b}
 function parseRange(v){
   if(typeof v!=='string')return null;
   var p=half(v).split(/[-~〜～–—]|から|ー/);if(p.length<2)return null;
-  var a=parseTime(p[0].trim()),b=parseTime(p[1].trim());return a!=null&&b!=null?[a,b]:null;
+  var a=parseTime(p[0].trim()),b=parseTime(p[1].trim());if(a!=null&&b!=null&&b<a)b+=1440;return a!=null&&b!=null?[a,b]:null;
 }
 function validPos(lat,lon){
   if(lat==null||lon==null)return null;
@@ -137,7 +138,8 @@ function rowsToStops(rows,info){
     var pos=validPos(num(cell(r,c,'lat')),num(cell(r,c,'lon')));
     var t0=parseTime(cell(r,c,'tw0')),t1=parseTime(cell(r,c,'tw1'));
     if(t0==null&&t1==null){var rg=parseRange(cell(r,c,'tw'));if(rg){t0=rg[0];t1=rg[1]}}
-    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),temp:parseTemp(cell(r,c,'temp')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,allowRaw:String(cell(r,c,'allow')||'').trim(),tw2a:parseTime(cell(r,c,'tw2a')),tw2b:parseTime(cell(r,c,'tw2b')),vol:num(cell(r,c,'vol')),grp:String(cell(r,c,'grp')||'').trim(),date:dateKey(cell(r,c,'date')),area:String(cell(r,c,'area')||'').trim(),msgs:[]});
+    if(t0!=null&&t1!=null&&t1<t0)t1+=1440;
+    out.push({name:name||addr.slice(0,14),addr:addr,pos:pos,w:num(cell(r,c,'w')),temp:parseTemp(cell(r,c,'temp')),svc:num(cell(r,c,'svc')),tw0:t0,tw1:t1,allowRaw:String(cell(r,c,'allow')||'').trim(),tw2a:parseTime(cell(r,c,'tw2a')),tw2b:fixEnd(parseTime(cell(r,c,'tw2a')),parseTime(cell(r,c,'tw2b'))),vol:num(cell(r,c,'vol')),grp:String(cell(r,c,'grp')||'').trim(),date:dateKey(cell(r,c,'date')),area:String(cell(r,c,'area')||'').trim(),msgs:[]});
   }
   return out;
 }
