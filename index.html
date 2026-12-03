@@ -39,6 +39,10 @@ button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;padding:6px 18px}
 button:disabled{opacity:.6;cursor:progress}
+#ops h2{font-size:15px;margin:0 0 4px} #ops .ctl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0} #ops input[type=range]{flex:1;min-width:200px;accent-color:var(--accent)}
+#ops .opsgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;align-items:start} @media(max-width:900px){#ops .opsgrid{grid-template-columns:1fr}}
+#ops .alert{border:1px solid var(--bad);border-radius:8px;padding:8px 10px;margin:6px 0;background:var(--bg)} #ops .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:80px} #ops .bar i{display:block;height:100%;background:var(--good)}
+#ops td,#ops th{padding:4px 6px} #ops svg.map{width:100%;height:auto;display:block}
 #order h2{font-size:15px;margin:0 0 4px} #order .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0} #order .doc h3{font-size:14px;margin:0 0 6px} #order td.r,#order th.r{text-align:right} #order .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0} #order input[type=text],#order input[type=date]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%;min-width:90px} #order .tot td{font-weight:700;border-top:2px solid var(--line)} #order input[type=number]{width:96px}
 #after h2{font-size:15px;margin:0 0 4px} #after .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0}
 #after .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
@@ -275,6 +279,7 @@ td select[data-act]{max-width:9em}
 
   <div class="card" id="after" style="margin-top:14px"></div>
   <div class="card" id="order" style="margin-top:14px"></div>
+  <div class="card" id="ops" style="margin-top:14px"></div>
 
   <div class="note">
     <div>初期値は、改善基準告示（2024年4月適用）などを参考にした簡易的な仮置きです。お客様の就業規則・労使協定・荷主との契約に合わせて、上の「計算の条件を変える」で変更できます。法令に適合しているかは、運行管理者や社会保険労務士に確認してください。</div>
@@ -623,7 +628,7 @@ function render(){
    kpi('平均積載率',Math.round(t.rate*100),'%','<span class="mut">使用車両の積載量に対して</span>')+
    kpi('条件違反',t.viol,'件','<span class="'+vc+'">'+(t.viol?'遅れ・超過・未割当の合計':'時間指定・積載・拘束・運転・車両の上限すべてOK')+'</span>')+
    '</div>';
-  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();if(CFG.osrm)loadGeoms();
+  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();renderOps();if(CFG.osrm)loadGeoms();
 }
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
@@ -893,6 +898,120 @@ document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.
   ordSave();renderOrder();
 });
 renderOrder();
+
+/* ===== 運行管理（疑似データのデモ）：時刻を進めて、車の動き・進捗・遅れと再配車案を見せる ===== */
+var OPS={S:null,T:null,play:false,timer:null,delays:{},busy:false};
+function opsSh(i,t){var d=OPS.delays[i];return d&&t>=d.t0?t+d.min:t}
+function lerpP(a,b,f){f=Math.max(0,Math.min(1,f));return {lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f}}
+function opsLateOk(s,t){return t<=s.tw1+.5||(s.tw2a!=null&&s.tw2b!=null&&t<=s.tw2b+.5)}
+function opsTrack(i,T,cur){
+  var v=S.vehicles[i],x=cur.per[i],rt=plans[mode].routes[i];if(!x.used||!rt.length)return null;
+  var DP=S.stops[homeOf(v,S)],prev={p:DP,t:opsSh(i,x.depart)},trail=[DP],done=0,total=0,next=null,state='出発前',pos=DP,late=[];
+  var started=T>=prev.t;
+  var fin=true;
+  for(var k=0;k<rt.length;k++){
+    var id=rt[k],r=x.rows[k],pt=id===0?DP:S.stops[id],ar=opsSh(i,r.arrive),dp=opsSh(i,r.dep);
+    if(id!==0){total++;if(!opsLateOk(pt,ar)&&dp>T)late.push({s:pt,k:k,arr:ar,i:i,over:ar-(pt.tw2a!=null&&pt.tw2b!=null?pt.tw2b:pt.tw1)})}
+    if(!fin)continue;
+    if(T<prev.t){state='出発前';pos=prev.p;fin=false;if(id!==0&&!next)next={s:pt,arr:ar};continue}
+    if(T<ar){state='走行中';pos=lerpP(prev.p,pt,(T-prev.t)/Math.max(1,ar-prev.t));trail.push(pos);fin=false;if(id!==0)next={s:pt,arr:ar};else next={s:{name:'デポ（再積込）'},arr:ar};continue}
+    if(T<dp){state=id===0?'積込中':'荷降ろし中';pos=pt;trail.push(pt);fin=false;next={s:pt,arr:ar};continue}
+    prev={p:pt,t:dp};trail.push(pt);if(id!==0)done++;
+  }
+  if(fin){
+    var fn=opsSh(i,x.finish);
+    if(T<fn){state='帰着中';pos=lerpP(prev.p,DP,(T-prev.t)/Math.max(1,fn-prev.t));trail.push(pos);next={s:{name:DP.name+'（帰着）'},arr:fn}}
+    else{state='帰着済み';pos=DP;trail.push(DP)}
+  }
+  // 「次の届け先」を出発前にも出す
+  if(!next){for(var k2=0;k2<rt.length;k2++)if(rt[k2]!==0){next={s:S.stops[rt[k2]],arr:opsSh(i,x.rows[k2].arrive)};break}}
+  return {i:i,v:v,state:state,pos:pos,trail:trail,done:done,total:total,next:next,late:late,delay:OPS.delays[i]};
+}
+function opsRange(cur){
+  var a=1e9,b=-1e9;S.vehicles.forEach(function(v,i){var x=cur.per[i];if(!x.used)return;a=Math.min(a,x.depart);b=Math.max(b,x.finish+((OPS.delays[i]||{}).min||0))});
+  return a>b?null:{a:Math.floor(a/5)*5-5,b:Math.ceil(b/5)*5+5};
+}
+function opsSuggest(L,T,cur){
+  var best=null;
+  S.vehicles.forEach(function(v,j){
+    if(j===L.i||v.usable===false||OPS.delays[j])return;
+    var rt=plans[mode].routes[j],x0=cur.per[j],f=0;
+    if(x0.used){for(var k=0;k<rt.length;k++){if(x0.rows[k].dep<=T)f=k+1;else break}}
+    for(var p=f;p<=rt.length;p++){
+      var n=rt.slice();n.splice(p,0,L.s.id);var x=simulate(n,v,S,opt,true);
+      if(!x.feasible||x.lateN>x0.lateN)continue;
+      var r=x.rows[p];if(!r||r.arrive<T)continue;
+      var dc=x.cost-x0.cost;if(!best||dc<best.dc)best={j:j,p:p,dc:dc,arr:r.arrive,v:v,fromI:L.i,id:L.s.id}
+    }
+  });
+  return best;
+}
+function renderOps(){
+  var el=$('ops');if(!el||!S)return;
+  if(OPS.S!==S){OPS.S=S;OPS.delays={};OPS.T=null;opsStop()}
+  var cur=evalPlan(plans[mode]),rg=opsRange(cur);
+  if(!rg){el.innerHTML='<h2>運行管理（デモ）</h2><p class="small mut">配車結果がまだありません。</p>';return}
+  if(OPS.T==null||OPS.T<rg.a||OPS.T>rg.b)OPS.T=Math.round((rg.a+(rg.b-rg.a)*.1)/5)*5;
+  el.innerHTML='<h2>運行管理（デモ）：車の動きと進捗</h2><p class="small mut">配車結果から作った<b>疑似データ</b>です。実際の位置は、ドライバーのアプリやお客様が使っている動態管理サービスから受け取る形になります。時刻を進めて、車の動き・進捗・遅れの見込みを確認できます。「渋滞を発生させる」で遅れを作ると、別の車へ回す案が出ます。</p>'+
+   '<div class="ctl"><button type="button" id="ops-play" class="primary">'+(OPS.play?'■ 停止':'▶ 再生')+'</button><label for="ops-t" class="small">現在時刻</label><input type="range" id="ops-t" min="'+rg.a+'" max="'+rg.b+'" step="5" value="'+OPS.T+'"><b class="num" id="ops-now" style="min-width:64px">'+hm(OPS.T)+'</b></div>'+
+   '<div id="ops-kpi"></div><div class="opsgrid"><div id="ops-map"></div><div><div id="ops-alert"></div><div id="ops-veh" style="overflow:auto"></div></div></div>'+
+   '<p class="small mut">この画面は商談用のデモです。車の位置は、予定の到着・出発時刻の間を直線で結んだ疑似データで、実際の走行位置ではありません。</p>';
+  updateOps();
+}
+function opsStop(){OPS.play=false;if(OPS.timer){clearInterval(OPS.timer);OPS.timer=null}}
+function updateOps(){
+  if(!$('ops-map'))return;
+  var T=OPS.T,cur=evalPlan(plans[mode]),tr=[];
+  S.vehicles.forEach(function(v,i){var t=opsTrack(i,T,cur);if(t)tr.push(t)});
+  $('ops-now').textContent=hm(T);
+  // KPI
+  var done=0,tot=0,run=0,unl=0,home=0,late=0;
+  tr.forEach(function(t){done+=t.done;tot+=t.total;if(t.state==='走行中'||t.state==='帰着中')run++;if(t.state==='荷降ろし中'||t.state==='積込中')unl++;if(t.state==='帰着済み')home++;late+=t.late.length});
+  $('ops-kpi').innerHTML='<div class="kpis"><div class="kpi"><div class="l">配送済み</div><div class="v">'+done+'<small>/ '+tot+'件</small></div></div><div class="kpi"><div class="l">走行中</div><div class="v">'+run+'<small>台</small></div></div><div class="kpi"><div class="l">荷降ろし・積込中</div><div class="v">'+unl+'<small>台</small></div></div><div class="kpi"><div class="l">帰着済み</div><div class="v">'+home+'<small>/ '+tr.length+'台</small></div></div><div class="kpi"><div class="l">遅れ見込み</div><div class="v '+(late?'bad':'good')+'">'+late+'<small>件</small></div></div></div>';
+  // map
+  var W=600,V=mapView(),H=Math.round(V.h*W/V.w),k=W/V.w,g='';
+  var X=function(p){return ((mx(p.lon)-V.x0)*k).toFixed(1)},Y=function(p){return ((my(p.lat)-V.y0)*k).toFixed(1)};
+  if(V.base)g+='<image href="basemap.jpg" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>';
+  else{for(var gx=0;gx<=W;gx+=60)g+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="var(--map-grid)"/>';for(var gy=0;gy<=H;gy+=60)g+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="var(--map-grid)"/>'}
+  var lines='',dots='',cars='';
+  tr.forEach(function(t){var v=t.v,rt=plans[mode].routes[t.i],x=cur.per[t.i],DP=S.stops[homeOf(v,S)];
+    var plan=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]).map(function(p){return X(p)+','+Y(p)}).join(' ');
+    lines+='<polyline points="'+plan+'" fill="none" stroke="'+v.color+'" stroke-width="1.5" opacity=".28" stroke-dasharray="4 4"/>';
+    lines+='<polyline points="'+t.trail.map(function(p){return X(p)+','+Y(p)}).join(' ')+'" fill="none" stroke="'+v.color+'" stroke-width="3.5" opacity=".95" stroke-linejoin="round"/>';
+    rt.forEach(function(id,kk){if(id===0)return;var s2=S.stops[id],dn=opsSh(t.i,x.rows[kk].dep)<=T,lt=!opsLateOk(s2,opsSh(t.i,x.rows[kk].arrive))&&!dn;
+      dots+='<circle cx="'+X(s2)+'" cy="'+Y(s2)+'" r="'+(dn?4:6)+'" fill="'+(dn?'var(--muted)':'var(--surface)')+'" stroke="'+(lt?'var(--bad)':v.color)+'" stroke-width="'+(lt?3:2)+'"><title>'+esc(s2.name)+(dn?'（配送済み）':'（未配送）')+'</title></circle>'});
+  });
+  [0].concat(S.depotIds||[]).forEach(function(did){var D0=S.stops[did];dots+='<rect x="'+(X(D0)-8)+'" y="'+(Y(D0)-8)+'" width="16" height="16" rx="3" fill="var(--ink)"/>'});
+  tr.forEach(function(t){if(t.state==='出発前'||t.state==='帰着済み')return;var bad=t.late.length||t.delay;
+    cars+='<g><circle cx="'+X(t.pos)+'" cy="'+Y(t.pos)+'" r="12" fill="'+t.v.color+'" stroke="'+(bad?'var(--bad)':'#fff')+'" stroke-width="'+(bad?3.5:2)+'"/><text x="'+X(t.pos)+'" y="'+(+Y(t.pos)+4)+'" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">'+(t.i+1)+'</text><title>'+esc(t.v.name)+'（'+esc(t.v.driver)+'）'+t.state+'</title></g>'});
+  $('ops-map').innerHTML='<svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="車の位置（疑似データ）">'+g+lines+dots+cars+'</svg><div class="small mut">丸の数字＝車両の現在位置（疑似）／太線＝走ってきた軌跡／点線＝予定ルート／灰色の点＝配送済み／赤い縁＝遅れ見込み</div>';
+  // alerts
+  var al='',lateAll=[];tr.forEach(function(t){t.late.forEach(function(L){lateAll.push(L)})});
+  lateAll.slice(0,6).forEach(function(L,n){
+    var sg=L.arr>T?opsSuggest(L,T,cur):null;
+    al+='<div class="alert"><b class="bad">遅れ見込み</b>　'+esc(S.vehicles[L.i].name)+'　'+esc(L.s.name)+'：到着見込 '+hm(L.arr)+'（指定 〜'+hm(L.s.tw2b!=null?L.s.tw2b:L.s.tw1)+'、'+Math.max(1,Math.round(L.over))+'分超過）'+
+      (sg?'<br><span class="small">別の車へ回す案：<b>'+esc(sg.v.name)+'</b>で '+hm(sg.arr)+' に到着、費用 '+(sg.dc>=0?'+':'−')+yen(Math.abs(sg.dc))+' <button type="button" data-ops="move" data-id="'+sg.id+'" data-j="'+sg.j+'" data-p="'+sg.p+'">この案で付け替える</button></span>':(L.arr>T?'<br><span class="small mut">条件を満たして回せる車が見つかりません。</span>':'<br><span class="small mut">すでに荷降ろし中のため、付け替えはできません。</span>'))+'</div>'});
+  if(lateAll.length>6)al+='<div class="small mut">ほか '+(lateAll.length-6)+'件の遅れ見込みがあります。</div>';
+  $('ops-alert').innerHTML=al||'<div class="small good" style="margin:6px 0">遅れの見込みはありません。</div>';
+  // vehicles
+  var h='<table><thead><tr><th>車両</th><th>状態</th><th>進捗</th><th>次</th><th class="noprint"></th></tr></thead><tbody>';
+  tr.forEach(function(t){var d=t.delay,pc=t.total?Math.round(t.done/t.total*100):0;
+    h+='<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+t.v.color+'"></span> '+esc(t.v.name)+'<br><span class="mut small">'+esc(t.v.driver)+'</span></td><td>'+t.state+(d&&T>=d.t0?'<br><span class="bad small">渋滞 +'+d.min+'分</span>':'')+'</td><td><div class="bar"><i style="width:'+pc+'%"></i></div><span class="small">'+t.done+'/'+t.total+'件</span></td><td class="small">'+(t.next&&t.state!=='帰着済み'?esc(t.next.s.name)+'<br>'+hm(t.next.arr):'—')+'</td><td class="noprint">'+(d?'<button type="button" data-ops="clear" data-i="'+t.i+'">解除</button>':(t.state!=='帰着済み'?'<button type="button" data-ops="jam" data-i="'+t.i+'">渋滞を発生させる</button>':''))+'</td></tr>'});
+  $('ops-veh').innerHTML=h+'</tbody></table>';
+}
+document.addEventListener('input',function(e){if(e.target.id==='ops-t'){OPS.T=+e.target.value;updateOps()}});
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-ops],#ops-play');if(!b||!$('ops').contains(b))return;
+  if(b.id==='ops-play'){
+    if(OPS.play){opsStop();b.textContent='▶ 再生';return}
+    OPS.play=true;b.textContent='■ 停止';
+    OPS.timer=setInterval(function(){var sl=$('ops-t');if(!sl){opsStop();return}var n=OPS.T+5;if(n>+sl.max){opsStop();$('ops-play').textContent='▶ 再生';return}OPS.T=n;sl.value=n;updateOps()},250);return}
+  var a=b.getAttribute('data-ops'),i=+b.getAttribute('data-i');
+  if(a==='jam'){OPS.delays[i]={t0:OPS.T,min:40};renderOps()}
+  else if(a==='clear'){delete OPS.delays[i];renderOps()}
+  else if(a==='move'){var id=+b.getAttribute('data-id'),j=+b.getAttribute('data-j'),p=+b.getAttribute('data-p');
+    delete S.locks[id];
+    edit(function(pl){pl.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});pl.un=pl.un.filter(function(x){return x!==id});pl.routes[j].splice(Math.min(p,pl.routes[j].length),0,id)})}
+});
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
