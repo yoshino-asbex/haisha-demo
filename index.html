@@ -55,6 +55,7 @@ button:disabled{opacity:.6;cursor:progress}
  body{background:#fff!important;padding:0!important}
  .wrap{max-width:none!important;padding:0!important;margin:0!important}
  .apppane>.card{box-shadow:none!important;border:0!important;margin:0!important;padding:0!important;background:#fff!important}
+ #pane-dispatch .noprint{display:none!important}
  #pane-dispatch .tabs,#pane-dispatch .hint,#pane-dispatch #dayw{display:none!important}
  #pane-dispatch .grid{display:block!important}
  #pane-dispatch .left{position:static!important}
@@ -1173,7 +1174,7 @@ function renderDetail(cur){
   var v=S.vehicles[sel],x=cur.per[sel],rt=P.routes[sel],vopts=function(cur2){return S.vehicles.map(function(w,i){return (w.usable===false&&i!==cur2)?'':'<option value="'+i+'"'+(i===cur2?' selected':'')+'>'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')};
   var aopts=function(s){return '<option value="">指定なし</option>'+S.vehicles.map(function(w,i){return '<option value="'+i+'"'+(s.allow&&s.allow.length===1&&s.allow[0]===i?' selected':'')+'>'+w.name+'のみ</option>'}).join('')};
   var allowTxt=function(s){return s.allow&&s.allow.length>1?'<span class="mut small">'+s.allow.map(function(i){return S.vehicles[i]?S.vehicles[i].name:''}).join('・')+'</span>':'<select data-act="allow" data-id="'+s.id+'" aria-label="配送先の指定車両">'+aopts(s)+'</select>'};
-  var h=un+'<h2>'+v.name+'（'+vtag(v)+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます（行を上の車両の一覧へドラッグして移すこともできます）'+(auto?'／「固定」にした配送先は再計算しても担当が変わりません':'')+'</small></h2>'+
+  var h=un+'<h2>'+v.name+'（'+vtag(v)+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます（行を上の車両の一覧へドラッグして移すこともできます）'+(auto?'<span class="noprint">／「固定」にした配送先は再計算しても担当が変わりません</span>':'')+'</small></h2>'+
     '<div class="tblwrap"><table><thead><tr><th>順</th><th>届け先</th><th class="r">到着</th><th class="r">出発</th><th class="r">荷量</th><th>温度帯</th><th>時間指定</th><th>指定車両</th><th>順番</th><th>担当</th>'+(auto?'<th>固定</th>':'')+'</tr></thead><tbody>';
   var cols=10+(auto?1:0);
   if(!rt.length)h+='<tr><td colspan="'+cols+'" class="mut">'+(v.usable===false?'この車両は使用しない設定です':'この車両は使用しません')+'</td></tr>';
@@ -1189,7 +1190,7 @@ function renderDetail(cur){
     h+='<tr class="sys"><td></td><td>'+esc(S.stops[homeOf(v,S)].name)+' 帰着</td><td class="r">'+hm(x.finish)+'</td><td></td><td class="r">計 '+x.load+'kg</td><td colspan="'+(cols-5)+'"></td></tr>';
   }
   h+='</tbody></table></div>';
-  if(auto)h+='<p class="small">'+(lockN?'固定中：'+lockN+'件　<button type="button" data-act="unlockall">すべて解除</button> ':'')+'<button type="button" data-act="lockall">いまの割当をすべて固定</button><span class="mut">　固定してから配送先や条件を変えて再計算すると、追加分だけを組み直せます</span></p>';
+  if(auto)h+='<p class="small noprint">'+(lockN?'固定中：'+lockN+'件　<button type="button" data-act="unlockall">すべて解除</button> ':'')+'<button type="button" data-act="lockall">いまの割当をすべて固定</button><span class="mut">　固定してから配送先や条件を変えて再計算すると、追加分だけを組み直せます</span></p>';
   if(P.un.length){h+='<h2 style="margin-top:12px">未割当の配送先とその理由</h2><div class="tblwrap"><table><thead><tr><th>届け先</th><th class="r">荷量</th><th>理由</th><th>担当にする</th></tr></thead><tbody>'+P.un.map(function(id){return '<tr><td class="name">'+esc(S.stops[id].name)+'</td><td class="r">'+S.stops[id].w+'kg</td><td class="name">'+esc(reasonFor(id))+'</td><td><select data-act="move" data-id="'+id+'"><option value="un" selected>未割当</option>'+S.vehicles.map(function(w,i){return w.usable===false?'':'<option value="'+i+'">'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</tbody></table></div>'}
   h+=limitEditor(v);
   $('detail').innerHTML=h;
