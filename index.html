@@ -49,7 +49,24 @@ button:disabled{opacity:.6;cursor:progress}
 #after .doc h3{font-size:14px;margin:0 0 6px} #after td.r,#after th.r{text-align:right}
 #after input[type=text]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%}
 #after .tot td{font-weight:700;border-top:2px solid var(--line)}
-@media print{body *{visibility:hidden} body[data-pr=order] #after{display:none!important} body[data-pr=after] #order{display:none!important} #after,#after *,#order,#order *{visibility:visible} #after,#order{position:absolute;left:0;top:0;width:100%;border:0} #after .noprint,#order .noprint{display:none!important} #order .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #order td,#order th{color:#000} #after .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #after td,#after th{color:#000}}
+@media print{@page{margin:12mm}
+ .appbar,.apptabs,#dropbar{display:none!important}
+ body[data-pr=after] .apppane:not(#pane-after),body[data-pr=order] .apppane:not(#pane-order){display:none!important}
+ body{background:#fff!important;padding:0!important}
+ .wrap{max-width:none!important;padding:0!important;margin:0!important}
+ .apppane>.card{box-shadow:none!important;border:0!important;margin:0!important;padding:0!important;background:#fff!important}
+ #after .noprint,#order .noprint{display:none!important}
+ #after .doc,#order .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999;margin-bottom:10mm}
+ #after td,#after th,#order td,#order th{color:#000}
+ .tblwrap,#after div,#order div{overflow:visible!important}
+ #after table,#order table{width:100%!important;min-width:0!important;font-size:10.5px}
+ #after td,#after th,#order td,#order th{padding:3px 4px!important;word-break:break-all}
+ #after select,#after input,#order select,#order input{border:0!important;background:transparent!important;box-shadow:none!important;-webkit-appearance:none;appearance:none;padding:0!important;min-height:0!important;min-width:0!important;width:auto!important;max-width:100%;font:inherit;color:#000}
+ #order input[type=date]::-webkit-calendar-picker-indicator{display:none}
+ #order,#after,.apppane,.wrap{overflow:visible!important}
+ #order table{table-layout:auto;font-size:9.5px!important}
+ #order input[type=date]{width:8.5em!important}
+ #after .doc,#order .doc{padding:6px 8px!important}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:flex;gap:6px;margin:14px 0 12px;flex-wrap:wrap;align-items:center}
 .tab{border-radius:999px;padding:6px 16px}
@@ -1219,6 +1236,7 @@ function dropBarOn(){dropBarOff();var b=document.createElement('div');b.id='drop
   document.body.appendChild(b)}
 var dragY=null,dragTimer=null;
 function dragScrollTick(){if(dragY===null)return;var h=window.innerHeight,z=90,dy=dragY<z+110?-Math.ceil((z+110-dragY)/5):(dragY>h-z-60?Math.ceil((dragY-(h-z-60))/5):0);if(dy)window.scrollBy(0,dy)}
+window.addEventListener('afterprint',function(){document.body.removeAttribute('data-pr')});
 document.addEventListener('dragstart',function(e){var tr=e.target.closest&&e.target.closest('tr[data-drag]');if(!tr)return;e.dataTransfer.setData('text/plain',tr.getAttribute('data-drag'));e.dataTransfer.effectAllowed='move';
   dropBarOn();clearInterval(dragTimer);dragTimer=setInterval(dragScrollTick,30)});
 document.addEventListener('dragover',function(e){dragY=e.clientY;var r=e.target.closest&&e.target.closest(DT);if(r){e.preventDefault();r.classList.add('dropping')}});
