@@ -40,7 +40,7 @@ button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;padding:6px 18px}
 button:disabled{opacity:.6;cursor:progress}
 #ops h2{font-size:15px;margin:0 0 4px} #ops .ctl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0} #ops input[type=range]{flex:1;min-width:200px;accent-color:var(--accent)}
-#ops .opsgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;align-items:start} @media(max-width:900px){#ops .opsgrid{grid-template-columns:1fr}}
+#ops .opsgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;align-items:start} #ops .opsgrid>div{min-width:0} @media(max-width:900px){#ops .opsgrid{grid-template-columns:minmax(0,1fr)}}
 #ops .alert{border:1px solid var(--bad);border-radius:8px;padding:8px 10px;margin:6px 0;background:var(--bg)} #ops .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:80px} #ops .bar i{display:block;height:100%;background:var(--good)}
 #ops td,#ops th{padding:4px 6px} #ops svg.map{width:100%;height:auto;display:block}
 #order h2{font-size:15px;margin:0 0 4px} #order .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0} #order .doc h3{font-size:14px;margin:0 0 6px} #order td.r,#order th.r{text-align:right} #order .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0} #order input[type=text],#order input[type=date]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%;min-width:90px} #order .tot td{font-weight:700;border-top:2px solid var(--line)} #order input[type=number]{width:96px}
@@ -153,6 +153,7 @@ body{padding-top:0}
 .apppane[hidden]{display:none}
 .apppane>.card{margin-bottom:12px}
 .left{position:sticky;top:104px}
+@media(max-width:640px){.appbar{position:static}.apptabs{flex-wrap:wrap;padding:0 6px}.apptab{padding:8px 11px;min-height:40px;font-size:13px}.appbar-in{padding:8px 12px 4px}.appbar h1{font-size:16px}}
 @media print{.appbar{display:none!important}}
 </style>
 </head>
@@ -1068,6 +1069,7 @@ document.querySelectorAll('.apptab').forEach(function(t){t.addEventListener('cli
 document.addEventListener('keydown',function(e){var t=e.target.closest&&e.target.closest('.apptab');if(!t||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'))return;
   var all=Array.from(document.querySelectorAll('.apptab')),i=all.indexOf(t),n=all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];n.focus();showTab(n.getAttribute('data-tab'))});
 showTab((location.hash||'').slice(1));
+window.addEventListener('hashchange',function(){showTab((location.hash||'').slice(1))});
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
