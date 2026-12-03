@@ -39,6 +39,12 @@ button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;padding:6px 18px}
 button:disabled{opacity:.6;cursor:progress}
+#after h2{font-size:15px;margin:0 0 4px} #after .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0}
+#after .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+#after .doc h3{font-size:14px;margin:0 0 6px} #after td.r,#after th.r{text-align:right}
+#after input[type=text]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%}
+#after .tot td{font-weight:700;border-top:2px solid var(--line)}
+@media print{body *{visibility:hidden} #after,#after *{visibility:visible} #after{position:absolute;left:0;top:0;width:100%;border:0} #after .noprint{display:none!important} #after .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #after td,#after th{color:#000}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:flex;gap:6px;margin:14px 0 12px;flex-wrap:wrap;align-items:center}
 .tab{border-radius:999px;padding:6px 16px}
@@ -266,6 +272,8 @@ td select[data-act]{max-width:9em}
     </div>
   </div>
 
+  <div class="card" id="after" style="margin-top:14px"></div>
+
   <div class="note">
     <div>初期値は、改善基準告示（2024年4月適用）などを参考にした簡易的な仮置きです。お客様の就業規則・労使協定・荷主との契約に合わせて、上の「計算の条件を変える」で変更できます。法令に適合しているかは、運行管理者や社会保険労務士に確認してください。</div>
     <details open><summary>いまの計算の前提</summary>
@@ -362,6 +370,7 @@ var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night
 
 /* ===== 温度帯（常温・冷蔵・冷凍） ===== */
 var TEMP=['常温','冷蔵','冷凍'];
+var CUSTS=['サンプル食品（株）','デモ商事（株）','テスト物産（株）'];
 function tempCost(t){return t===2?CFG.kmFro:t===1?CFG.kmCool:0}
 function tempOk(veh,s){var st=s.temp||0,vt=veh.temp||0;return CFG.mix?vt>=st:vt===st}
 function allowOk(veh,s){return (!s.allow||s.allow.indexOf(veh.idx)>=0)&&(!veh.areas||!veh.areas.length||!s.area||veh.areas.indexOf(s.area)>=0)}
@@ -612,7 +621,7 @@ function render(){
    kpi('平均積載率',Math.round(t.rate*100),'%','<span class="mut">使用車両の積載量に対して</span>')+
    kpi('条件違反',t.viol,'件','<span class="'+vc+'">'+(t.viol?'遅れ・超過・未割当の合計':'時間指定・積載・拘束・運転・車両の上限すべてOK')+'</span>')+
    '</div>';
-  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();if(CFG.osrm)loadGeoms();
+  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();if(CFG.osrm)loadGeoms();
 }
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
@@ -713,6 +722,81 @@ function solveParallel(Sx,optx,onProg,prev){
     }catch(e){fallback()}
   });
 }
+
+/* ===== 配車のあと：日報・請求書の下書き（デモ） ===== */
+var AFTER_VIEW='rep',RATE={base:1500,perKg:8,chill:15,froz:30,tw:500,tax:10};
+var REPST=['完了','不在・持戻り','荷主都合で中止'];
+function custOf(s){return s.cust||(S.source==='sample'?CUSTS[s.id%CUSTS.length]:s.name)}
+function repOf(id){S.rep=S.rep||{};return S.rep[id]||(S.rep[id]={st:0,note:''})}
+function fare(s){
+  var base=RATE.base+s.w*RATE.perKg,t=s.temp||0,pct=t===2?RATE.froz:t===1?RATE.chill:0,tw=(s.tw0>0||s.tw1<1440)?RATE.tw:0;
+  return {base:RATE.base+s.w*RATE.perKg,tmp:Math.round(base*pct/100),tw:tw,sum:Math.round(base*(1+pct/100))+tw};
+}
+function dayText(){return (DAYS&&DAYS[curDay])?DAYS[curDay].label:new Date().toLocaleDateString('ja-JP')}
+function afterData(){
+  var P=plans[mode],cur=evalPlan(P),out=[];
+  S.vehicles.forEach(function(v,i){var x=cur.per[i],rt=P.routes[i];if(!x.used||!rt.length)return;
+    var rows=[],nn=0;rt.forEach(function(id,k){if(id===0)return;nn++;var s=S.stops[id],r=x.rows[k];rows.push({n:nn,s:s,arrive:r.arrive,dep:r.dep,late:r.late})});
+    out.push({v:v,x:x,rows:rows});
+  });
+  return out;
+}
+function invoiceData(){
+  var by={};
+  afterData().forEach(function(g){g.rows.forEach(function(r){
+    if(repOf(r.s.id).st!==0)return;
+    var c=custOf(r.s);(by[c]=by[c]||[]).push({s:r.s,v:g.v,f:fare(r.s)})})});
+  return Object.keys(by).sort().map(function(c){
+    var lines=by[c],sub=lines.reduce(function(a,l){return a+l.f.sum},0),tax=Math.round(sub*RATE.tax/100);
+    return {cust:c,lines:lines,sub:sub,tax:tax,total:sub+tax};
+  });
+}
+function renderAfter(){
+  var el=$('after');if(!el||!S)return;
+  var g=afterData(),h='<h2>配車のあとの業務（デモ）：日報と請求書の下書き</h2><p class="small mut noprint">上の配車結果から、日報と請求書を自動で下書きします。日報で「不在・持戻り」にした届け先は、請求書から自動的に外れます。料金表と荷主名は、デモ用の仮の設定です。</p>'+
+   '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button></span></div>';
+  if(!g.length){el.innerHTML=h+'<p class="small mut">配車結果がまだありません。</p>';return}
+  if(AFTER_VIEW==='rep'){
+    g.forEach(function(d){var v=d.v,x=d.x;
+      h+='<div class="doc"><h3>運転日報　'+esc(dayText())+'　'+esc(v.name)+'（'+esc(v.driver)+'）</h3><div class="small mut">出発 '+hm(x.depart)+'　帰着予定 '+hm(x.finish)+'　走行 '+(Math.round(x.dist*10)/10)+'km　拘束 '+dur(x.duty)+'　運転 '+dur(x.drive)+'　積載 '+x.load+'kg</div>'+
+       '<div style="overflow:auto"><table><thead><tr><th>順</th><th>届け先</th><th>荷主</th><th class="r">荷量(kg)</th><th>到着予定</th><th>実績</th><th>備考（不在理由・待ち時間など）</th></tr></thead><tbody>';
+      d.rows.forEach(function(r){var p=repOf(r.s.id),o=REPST.map(function(t,k){return '<option value="'+k+'"'+(p.st===k?' selected':'')+'>'+t+'</option>'}).join('');
+        h+='<tr><td>'+r.n+'</td><td>'+esc(r.s.name)+'</td><td>'+esc(custOf(r.s))+'</td><td class="r">'+r.s.w+'</td><td>'+hm(r.arrive)+(r.late?' <span class="bad">遅れ</span>':'')+'</td><td><select data-rep="st" data-id="'+r.s.id+'" aria-label="配送結果">'+o+'</select></td><td><input type="text" data-rep="note" data-id="'+r.s.id+'" value="'+esc(p.note)+'" aria-label="備考"></td></tr>'});
+      h+='</tbody></table></div><div class="small mut" style="margin-top:6px">運転者の署名：＿＿＿＿＿＿＿＿＿＿　　運行管理者の確認：＿＿＿＿＿＿＿＿＿＿</div></div>';
+    });
+  }else{
+    var inv=invoiceData();
+    h+='<div class="rate noprint"><div class="field"><label for="r-base">基本運賃（円/件）</label><input type="number" id="r-base" data-rate="base" value="'+RATE.base+'"></div><div class="field"><label for="r-kg">重量単価（円/kg）</label><input type="number" id="r-kg" data-rate="perKg" value="'+RATE.perKg+'"></div><div class="field"><label for="r-ch">冷蔵 割増(%)</label><input type="number" id="r-ch" data-rate="chill" value="'+RATE.chill+'"></div><div class="field"><label for="r-fz">冷凍 割増(%)</label><input type="number" id="r-fz" data-rate="froz" value="'+RATE.froz+'"></div><div class="field"><label for="r-tw">時間指定 加算（円）</label><input type="number" id="r-tw" data-rate="tw" value="'+RATE.tw+'"></div><div class="field"><label for="r-tx">消費税(%)</label><input type="number" id="r-tx" data-rate="tax" value="'+RATE.tax+'"></div></div>';
+    var all=0;
+    inv.forEach(function(c){all+=c.total;
+      h+='<div class="doc"><h3>請求書（下書き）　'+esc(c.cust)+' 御中　対象日 '+esc(dayText())+'</h3><div style="overflow:auto"><table><thead><tr><th>届け先</th><th>車両</th><th class="r">荷量(kg)</th><th>温度帯</th><th class="r">運賃</th><th class="r">温度帯割増</th><th class="r">時間指定</th><th class="r">金額</th></tr></thead><tbody>';
+      c.lines.forEach(function(l){h+='<tr><td>'+esc(l.s.name)+'</td><td>'+esc(l.v.name)+'</td><td class="r">'+l.s.w+'</td><td>'+TEMP[l.s.temp||0]+'</td><td class="r">'+yen(l.f.base)+'</td><td class="r">'+yen(l.f.tmp)+'</td><td class="r">'+yen(l.f.tw)+'</td><td class="r">'+yen(l.f.sum)+'</td></tr>'});
+      h+='<tr class="tot"><td colspan="7" class="r">小計</td><td class="r">'+yen(c.sub)+'</td></tr><tr><td colspan="7" class="r">消費税('+RATE.tax+'%)</td><td class="r">'+yen(c.tax)+'</td></tr><tr class="tot"><td colspan="7" class="r">ご請求金額</td><td class="r">'+yen(c.total)+'</td></tr></tbody></table></div></div>';
+    });
+    h+='<p class="small"><b>請求合計（税込）：'+yen(all)+'</b>　<span class="mut">（'+inv.length+'社分）</span></p>';
+  }
+  h+='<p class="small mut">この画面は商談用のデモです。料金表・荷主名は仮のもので、インボイス制度の記載事項（登録番号など）や取引先ごとの締め日・契約条件には対応していません。実際の請求にはお使いの会計・請求の仕組みで確認してください。</p>';
+  el.innerHTML=h;
+}
+function afterBook(){
+  var wb=XLSX.utils.book_new(),r1=[['日付','車両','ドライバー','順','届け先','荷主','荷量(kg)','到着予定','実績','備考']],r2=[['荷主','届け先','車両','荷量(kg)','温度帯','運賃','温度帯割増','時間指定','金額','','荷主小計','消費税','請求金額']];
+  afterData().forEach(function(g){g.rows.forEach(function(r){var p=repOf(r.s.id);r1.push([dayText(),g.v.name,g.v.driver,r.n,r.s.name,custOf(r.s),r.s.w,hm(r.arrive),REPST[p.st],p.note])})});
+  invoiceData().forEach(function(c){c.lines.forEach(function(l,k){r2.push([c.cust,l.s.name,l.v.name,l.s.w,TEMP[l.s.temp||0],l.f.base,l.f.tmp,l.f.tw,l.f.sum,'',k===0?c.sub:'',k===0?c.tax:'',k===0?c.total:''])})});
+  [[r1,'日報'],[r2,'請求書下書き']].forEach(function(a){var ws=XLSX.utils.aoa_to_sheet(a[0]);XLSX.utils.book_append_sheet(wb,ws,a[1])});
+  return wb;
+}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-av]');if(!b||!$('after').contains(b))return;
+  var a=b.getAttribute('data-av');
+  if(a==='rep'||a==='inv'){AFTER_VIEW=a;renderAfter()}
+  else if(a==='print')window.print();
+  else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(afterBook(),'日報・請求書下書き_'+stamp()+'.xlsx')}
+});
+document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#after'))return;
+  var k=t.getAttribute('data-rep'),r=t.getAttribute('data-rate');
+  if(k==='st'){repOf(+t.getAttribute('data-id')).st=+t.value;renderAfter()}
+  else if(k==='note'){repOf(+t.getAttribute('data-id')).note=t.value}
+  else if(r){var v=parseFloat(t.value);RATE[r]=isFinite(v)&&v>=0?v:RATE[r];renderAfter()}
+});
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
