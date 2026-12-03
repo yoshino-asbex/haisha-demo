@@ -155,6 +155,8 @@ body{padding-top:0}
 .left{position:sticky;top:104px}
 @media(max-width:640px){.appbar{position:static}.apptabs{flex-wrap:wrap;padding:0 6px}.apptab{padding:8px 11px;min-height:40px;font-size:13px}.appbar-in{padding:8px 12px 4px}.appbar h1{font-size:16px}}
 @media print{.appbar{display:none!important}}
+#dropbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:rgba(30,43,58,.96);color:#fff}#dropbar .mut{color:#b8c6d4}.dropchip{border:2px dashed #8fb3d9;border-radius:8px;padding:8px 14px;background:#2b3d52;font-weight:600}.dropchip.dropping{background:var(--accent);border-style:solid}
+@media print{#dropbar{display:none!important}}
 </style>
 </head>
 <body>
@@ -1210,11 +1212,20 @@ function moveStop(id,to){
   edit(function(p){p.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});p.un=p.un.filter(function(x){return x!==id});
     p.routes[to].splice(cheapestPos(p.routes[to],id,to),0,id)});
 }
-document.addEventListener('dragstart',function(e){var tr=e.target.closest&&e.target.closest('tr[data-drag]');if(!tr)return;e.dataTransfer.setData('text/plain',tr.getAttribute('data-drag'));e.dataTransfer.effectAllowed='move'});
-document.addEventListener('dragover',function(e){var r=e.target.closest&&e.target.closest('.vrow');if(r){e.preventDefault();r.classList.add('dropping')}});
-document.addEventListener('dragleave',function(e){var r=e.target.closest&&e.target.closest('.vrow');if(r)r.classList.remove('dropping')});
-document.addEventListener('drop',function(e){var r=e.target.closest&&e.target.closest('.vrow');if(!r)return;e.preventDefault();r.classList.remove('dropping');
-  var id=parseInt(e.dataTransfer.getData('text/plain'),10);if(isFinite(id))moveStop(id,+r.getAttribute('data-v'))});
+var DT='.vrow,.dropchip';
+function dropBarOff(){var b=document.getElementById('dropbar');if(b)b.remove();document.querySelectorAll('.dropping').forEach(function(x){x.classList.remove('dropping')})}
+function dropBarOn(){dropBarOff();var b=document.createElement('div');b.id='dropbar';b.className='noprint';
+  b.innerHTML='<span class="mut small">ドロップ先の車両：</span>'+S.vehicles.map(function(v,i){return v.usable===false?'':'<span class="dropchip" data-v="'+i+'">'+esc(v.name)+'</span>'}).join('');
+  document.body.appendChild(b)}
+var dragY=null,dragTimer=null;
+function dragScrollTick(){if(dragY===null)return;var h=window.innerHeight,z=90,dy=dragY<z+110?-Math.ceil((z+110-dragY)/5):(dragY>h-z-60?Math.ceil((dragY-(h-z-60))/5):0);if(dy)window.scrollBy(0,dy)}
+document.addEventListener('dragstart',function(e){var tr=e.target.closest&&e.target.closest('tr[data-drag]');if(!tr)return;e.dataTransfer.setData('text/plain',tr.getAttribute('data-drag'));e.dataTransfer.effectAllowed='move';
+  dropBarOn();clearInterval(dragTimer);dragTimer=setInterval(dragScrollTick,30)});
+document.addEventListener('dragover',function(e){dragY=e.clientY;var r=e.target.closest&&e.target.closest(DT);if(r){e.preventDefault();r.classList.add('dropping')}});
+document.addEventListener('dragleave',function(e){var r=e.target.closest&&e.target.closest(DT);if(r)r.classList.remove('dropping')});
+document.addEventListener('dragend',function(){dragY=null;clearInterval(dragTimer);dropBarOff()});
+document.addEventListener('drop',function(e){dragY=null;clearInterval(dragTimer);var r=e.target.closest&&e.target.closest(DT);if(!r){dropBarOff();return}e.preventDefault();r.classList.remove('dropping');
+  var id=parseInt(e.dataTransfer.getData('text/plain'),10),to=+r.getAttribute('data-v');dropBarOff();if(isFinite(id))moveStop(id,to)});
 
 /* ===== Excel / CSV 出力 ===== */
 function exportData(Pin){
