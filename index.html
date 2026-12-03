@@ -139,17 +139,85 @@ input[type=time]{font:inherit;background:var(--bg);color:var(--ink);border:1px s
 .vrow.dropping{outline:2px dashed var(--accent);outline-offset:-2px}
 tr[draggable=true]{cursor:grab}
 td select[data-act]{max-width:9em}
+
+.wrap{max-width:1280px;margin:0 auto;padding-top:0}
+body{padding-top:0}
+.appbar{position:sticky;top:0;z-index:30;margin:0 -16px 14px;background:#1e2b3a;color:#fff}
+.appbar-in{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px;padding:10px 16px 6px;max-width:1280px;margin:0 auto}
+.appbar h1{font-size:18px;color:#fff;margin:0}
+.appbar .sub{color:#b8c6d4;font-size:12px;margin:0}
+.apptabs{display:flex;gap:2px;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--line);padding:0 12px}
+.apptab{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;padding:10px 16px;min-height:42px;font-weight:600;color:var(--muted);white-space:nowrap}
+.apptab:hover{color:var(--ink);border-color:transparent;border-bottom-color:var(--line)}
+.apptab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.apppane[hidden]{display:none}
+.apppane>.card{margin-bottom:12px}
+.left{position:sticky;top:104px}
+@media print{.appbar{display:none!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="top">
-    <div>
+  <header class="appbar">
+    <div class="appbar-in">
       <h1>自動配車デモ</h1>
       <p class="sub" id="sub">埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。</p>
     </div>
+    <nav class="apptabs" role="tablist" aria-label="画面の切り替え">
+      <button type="button" role="tab" class="apptab" data-tab="dispatch" aria-selected="true">配車</button>
+      <button type="button" role="tab" class="apptab" data-tab="ops" aria-selected="false">運行管理</button>
+      <button type="button" role="tab" class="apptab" data-tab="after" aria-selected="false">日報・請求</button>
+      <button type="button" role="tab" class="apptab" data-tab="order" aria-selected="false">受発注・協力会社</button>
+      <button type="button" role="tab" class="apptab" data-tab="data" aria-selected="false">データ・条件</button>
+    </nav>
+  </header>
+<div class="wrap">
+
+  <section class="apppane" id="pane-dispatch" role="tabpanel">
+  <div class="tabs" role="group" aria-label="表示切替">
+    <button class="tab" id="tab-auto" type="button" aria-pressed="true">自動配車</button>
+    <button class="tab" id="tab-man" type="button" aria-pressed="false">従来の手組み（想定）</button>
+    <button id="run" type="button" class="primary">自動配車を実行</button>
+    <span class="hint" id="hint"></span>
+    <span id="dayw" hidden><label class="small" for="day-sel">配送日</label> <select id="day-sel"></select> <button type="button" id="day-all">全日分を配車</button></span>
+    <span class="exp"><button type="button" id="exp-x">Excelに出力</button> <button type="button" id="exp-c">CSVに出力</button></span>
   </div>
 
+
+  <div class="grid">
+    <div class="left"><div class="card" id="map"></div></div>
+    <div class="right">
+      <div id="kpi"></div>
+      <div class="card" id="veh" style="margin-bottom:12px"></div>
+      <div class="card" id="detail"></div>
+    </div>
+  </div>
+
+
+  <div class="note">
+    <div>初期値は、改善基準告示（2024年4月適用）などを参考にした簡易的な仮置きです。お客様の就業規則・労使協定・荷主との契約に合わせて、上の「計算の条件を変える」で変更できます。法令に適合しているかは、運行管理者や社会保険労務士に確認してください。</div>
+    <details open><summary>いまの計算の前提</summary>
+      <div id="assume"></div>
+      <div>背景は国土地理院の地図（淡色地図）を埋め込んだ固定画像で、位置は緯度経度から描いています。</div>
+      <div>「従来の手組み」は、方面別（デポからの角度順）に積み、近い順に回る単純なルールで再現した例です。特定の会社の実績ではありません。</div>
+    </details>
+  </div>
+
+  </section>
+
+  <section class="apppane" id="pane-ops" role="tabpanel" hidden>
+  <div class="card" id="ops"></div>
+
+  </section>
+
+  <section class="apppane" id="pane-after" role="tabpanel" hidden>
+  <div class="card" id="after"></div>
+  </section>
+
+  <section class="apppane" id="pane-order" role="tabpanel" hidden>
+  <div class="card" id="order"></div>
+  </section>
+
+  <section class="apppane" id="pane-data" role="tabpanel" hidden>
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
       <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
@@ -160,8 +228,8 @@ td select[data-act]{max-width:9em}
       <select id="md"><option value="780" selected>13時間（原則）</option><option value="900">15時間（上限）</option></select></div>
     <button id="regen" type="button">サンプルを入れ替える</button>
     <button id="back-sample" type="button" hidden>サンプルに戻す</button>
-    <button id="run" type="button" class="primary">自動配車を実行</button>
   </div>
+
 
   <details class="card imp" id="imp">
     <summary><b>自分のデータを取り込む</b> <span class="mut">Excel・CSV・貼り付け・注文書の画像</span></summary>
@@ -260,35 +328,7 @@ td select[data-act]{max-width:9em}
     </div>
   </details>
 
-  <div class="tabs" role="group" aria-label="表示切替">
-    <button class="tab" id="tab-auto" type="button" aria-pressed="true">自動配車</button>
-    <button class="tab" id="tab-man" type="button" aria-pressed="false">従来の手組み（想定）</button>
-    <span class="hint" id="hint"></span>
-    <span id="dayw" hidden><label class="small" for="day-sel">配送日</label> <select id="day-sel"></select> <button type="button" id="day-all">全日分を配車</button></span>
-    <span class="exp"><button type="button" id="exp-x">Excelに出力</button> <button type="button" id="exp-c">CSVに出力</button></span>
-  </div>
-
-  <div class="grid">
-    <div class="left"><div class="card" id="map"></div></div>
-    <div class="right">
-      <div id="kpi"></div>
-      <div class="card" id="veh" style="margin-bottom:12px"></div>
-      <div class="card" id="detail"></div>
-    </div>
-  </div>
-
-  <div class="card" id="after" style="margin-top:14px"></div>
-  <div class="card" id="order" style="margin-top:14px"></div>
-  <div class="card" id="ops" style="margin-top:14px"></div>
-
-  <div class="note">
-    <div>初期値は、改善基準告示（2024年4月適用）などを参考にした簡易的な仮置きです。お客様の就業規則・労使協定・荷主との契約に合わせて、上の「計算の条件を変える」で変更できます。法令に適合しているかは、運行管理者や社会保険労務士に確認してください。</div>
-    <details open><summary>いまの計算の前提</summary>
-      <div id="assume"></div>
-      <div>背景は国土地理院の地図（淡色地図）を埋め込んだ固定画像で、位置は緯度経度から描いています。</div>
-      <div>「従来の手組み」は、方面別（デポからの角度順）に積み、近い順に回る単純なルールで再現した例です。特定の会社の実績ではありません。</div>
-    </details>
-  </div>
+  </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -1012,6 +1052,22 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
     delete S.locks[id];
     edit(function(pl){pl.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});pl.un=pl.un.filter(function(x){return x!==id});pl.routes[j].splice(Math.min(p,pl.routes[j].length),0,id)})}
 });
+
+/* ===== 画面のタブ切り替え ===== */
+function showTab(name){
+  var tabs=document.querySelectorAll('.apptab'),ok=false;
+  tabs.forEach(function(t){if(t.getAttribute('data-tab')===name)ok=true});
+  if(!ok)name='dispatch';
+  tabs.forEach(function(t){t.setAttribute('aria-selected',t.getAttribute('data-tab')===name)});
+  document.querySelectorAll('.apppane').forEach(function(p){p.hidden=p.id!=='pane-'+name});
+  if(name!=='ops'&&typeof opsStop==='function'){opsStop();var pb=document.getElementById('ops-play');if(pb)pb.textContent='▶ 再生'}
+  try{history.replaceState(null,'','#'+name)}catch(e){}
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.apptab').forEach(function(t){t.addEventListener('click',function(){showTab(t.getAttribute('data-tab'))})});
+document.addEventListener('keydown',function(e){var t=e.target.closest&&e.target.closest('.apptab');if(!t||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'))return;
+  var all=Array.from(document.querySelectorAll('.apptab')),i=all.indexOf(t),n=all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];n.focus();showTab(n.getAttribute('data-tab'))});
+showTab((location.hash||'').slice(1));
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
