@@ -39,12 +39,13 @@ button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;padding:6px 18px}
 button:disabled{opacity:.6;cursor:progress}
+#order h2{font-size:15px;margin:0 0 4px} #order .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0} #order .doc h3{font-size:14px;margin:0 0 6px} #order td.r,#order th.r{text-align:right} #order .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0} #order input[type=text],#order input[type=date]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%;min-width:90px} #order .tot td{font-weight:700;border-top:2px solid var(--line)} #order input[type=number]{width:96px}
 #after h2{font-size:15px;margin:0 0 4px} #after .rate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0}
 #after .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
 #after .doc h3{font-size:14px;margin:0 0 6px} #after td.r,#after th.r{text-align:right}
 #after input[type=text]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;width:100%}
 #after .tot td{font-weight:700;border-top:2px solid var(--line)}
-@media print{body *{visibility:hidden} #after,#after *{visibility:visible} #after{position:absolute;left:0;top:0;width:100%;border:0} #after .noprint{display:none!important} #after .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #after td,#after th{color:#000}}
+@media print{body *{visibility:hidden} body[data-pr=order] #after{display:none!important} body[data-pr=after] #order{display:none!important} #after,#after *,#order,#order *{visibility:visible} #after,#order{position:absolute;left:0;top:0;width:100%;border:0} #after .noprint,#order .noprint{display:none!important} #order .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #order td,#order th{color:#000} #after .doc{break-inside:avoid;background:#fff;color:#000;border-color:#999} #after td,#after th{color:#000}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:flex;gap:6px;margin:14px 0 12px;flex-wrap:wrap;align-items:center}
 .tab{border-radius:999px;padding:6px 16px}
@@ -273,6 +274,7 @@ td select[data-act]{max-width:9em}
   </div>
 
   <div class="card" id="after" style="margin-top:14px"></div>
+  <div class="card" id="order" style="margin-top:14px"></div>
 
   <div class="note">
     <div>初期値は、改善基準告示（2024年4月適用）などを参考にした簡易的な仮置きです。お客様の就業規則・労使協定・荷主との契約に合わせて、上の「計算の条件を変える」で変更できます。法令に適合しているかは、運行管理者や社会保険労務士に確認してください。</div>
@@ -788,7 +790,7 @@ function afterBook(){
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-av]');if(!b||!$('after').contains(b))return;
   var a=b.getAttribute('data-av');
   if(a==='rep'||a==='inv'){AFTER_VIEW=a;renderAfter()}
-  else if(a==='print')window.print();
+  else if(a==='print'){document.body.setAttribute('data-pr','after');window.print()}
   else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(afterBook(),'日報・請求書下書き_'+stamp()+'.xlsx')}
 });
 document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#after'))return;
@@ -797,6 +799,100 @@ document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.
   else if(k==='note'){repOf(+t.getAttribute('data-id')).note=t.value}
   else if(r){var v=parseFloat(t.value);RATE[r]=isFinite(v)&&v>=0?v:RATE[r];renderAfter()}
 });
+
+/* ===== 受発注・協力会社（デモ）：協力会社の台帳／契約の台帳／実運送体制管理簿 ===== */
+var ORD_KEY='haisha-order-v1',ORD_VIEW='ord',ORD=null;
+function isoDay(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function addDays(n){var d=new Date();d.setDate(d.getDate()+n);return isoDay(d)}
+function ordSample(){
+  return {me:'（貴社名）',
+    P:[{id:1,name:'北関東運輸（株）',lic:'関自貨第0000号（架空）',addr:'埼玉県久喜市',veh:'4t×6・2t×3',ins:addDays(240),note:'冷蔵車あり'},
+       {id:2,name:'みどり急送（有）',lic:'関自貨第0001号（架空）',addr:'千葉県柏市',veh:'2t×5',ins:addDays(25),note:'千葉方面に強い'},
+       {id:3,name:'東関東ロジ（株）',lic:'関自貨第0002号（架空）',addr:'茨城県つくば市',veh:'10t×2・4t×4',ins:addDays(-12),note:'冷凍車あり'},
+       {id:4,name:'あおぞら運送',lic:'関自貨第0003号（架空）',addr:'東京都足立区',veh:'軽×8',ins:addDays(400),note:'小口の当日便'}],
+    O:[{id:1,cust:'サンプル食品（株）',kind:'定期',from:addDays(-120),to:addDays(245),route:'草加→都内スーパー各店',cargo:'食品（常温）',price:380000,p1:2,cost1:290000,p2:0},
+       {id:2,cust:'デモ商事（株）',kind:'定期',from:addDays(-60),to:addDays(305),route:'草加→千葉北西部',cargo:'日用品',price:260000,p1:2,cost1:205000,p2:0},
+       {id:3,cust:'テスト物産（株）',kind:'スポット',from:addDays(3),to:addDays(3),route:'草加→つくば',cargo:'冷凍食品',price:95000,p1:3,cost1:72000,p2:4},
+       {id:4,cust:'サンプル食品（株）',kind:'スポット',from:addDays(7),to:addDays(7),route:'草加→川越',cargo:'食品（冷蔵）',price:48000,p1:0,cost1:0,p2:0},
+       {id:5,cust:'デモ商事（株）',kind:'定期',from:addDays(-30),to:addDays(335),route:'草加→埼玉県北部',cargo:'建材',price:310000,p1:1,cost1:245000,p2:0}]};
+}
+function ordLoad(){
+  try{var t=JSON.parse(localStorage.getItem(ORD_KEY));if(t&&t.P&&t.O){ORD=t;return}}catch(e){}
+  ORD=ordSample();
+}
+function ordSave(){try{localStorage.setItem(ORD_KEY,JSON.stringify(ORD))}catch(e){}}
+function nextId(a){return a.reduce(function(m,x){return Math.max(m,x.id)},0)+1}
+function pName(id){var p=ORD.P.filter(function(x){return x.id===+id})[0];return p?p.name:''}
+function insState(d){
+  if(!d)return {t:'未登録',c:'warn'};
+  var diff=Math.round((new Date(d+'T00:00:00')-new Date(isoDay(new Date())+'T00:00:00'))/86400000);
+  return diff<0?{t:'期限切れ（'+(-diff)+'日前）',c:'bad'}:diff<=60?{t:'あと'+diff+'日',c:'warn'}:{t:'有効',c:'good'};
+}
+function actual(o){return o.p2?pName(o.p2):o.p1?pName(o.p1):ORD.me}
+function tier(c){return c.length<=2?'自社で運送':(c.length-2)+'次下請'}
+function chain(o){var c=[o.cust,ORD.me];if(o.p1)c.push(pName(o.p1));if(o.p1&&o.p2)c.push(pName(o.p2));return c}
+function inp(k,id,f,v,type,extra){return '<input '+(type==='number'?'type="number"':type==='date'?'type="date"':'type="text"')+' data-k="'+k+'" data-i="'+id+'" data-f="'+f+'" value="'+esc(v==null?'':v)+'" aria-label="'+f+'" '+(extra||'')+'>'}
+function selP(id,f,v){return '<select data-k="ord" data-i="'+id+'" data-f="'+f+'" aria-label="協力会社"><option value="0">'+(f==='p1'?'自社で運ぶ':'なし')+'</option>'+ORD.P.map(function(p){return '<option value="'+p.id+'"'+(+v===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select>'}
+function renderOrder(){
+  var el=$('order');if(!el)return;if(!ORD)ordLoad();
+  var h='<h2>受発注・協力会社の管理（デモ）</h2><p class="small mut noprint">協力会社の台帳、荷主との契約（定期・スポット）、そして「実運送体制管理簿」までを1つにつなげた例です。入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。</p>'+
+   '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-oa="v-ptn" aria-pressed="'+(ORD_VIEW==='ptn')+'">協力会社の台帳</button><button class="tab" type="button" data-oa="v-ord" aria-pressed="'+(ORD_VIEW==='ord')+'">契約・受注の台帳</button><button class="tab" type="button" data-oa="v-reg" aria-pressed="'+(ORD_VIEW==='reg')+'">実運送体制管理簿</button><span class="exp"><button type="button" data-oa="print">印刷 / PDF保存</button> <button type="button" data-oa="xls">Excelに出力</button> <button type="button" data-oa="reset">サンプルに戻す</button></span></div>';
+  if(ORD_VIEW==='ptn'){
+    var warn=ORD.P.filter(function(p){return insState(p.ins).c!=='good'}).length;
+    h+='<div class="small" style="margin-bottom:6px">登録 '+ORD.P.length+'社'+(warn?'　<span class="bad">保険の期限を確認が必要：'+warn+'社</span>':'')+'</div><div style="overflow:auto"><table><thead><tr><th>協力会社名</th><th>許可番号</th><th>所在地</th><th>車両</th><th>保険の期限</th><th>状態</th><th>メモ</th><th class="noprint"></th></tr></thead><tbody>';
+    ORD.P.forEach(function(p){var st=insState(p.ins);
+      h+='<tr><td>'+inp('ptn',p.id,'name',p.name)+'</td><td>'+inp('ptn',p.id,'lic',p.lic)+'</td><td>'+inp('ptn',p.id,'addr',p.addr)+'</td><td>'+inp('ptn',p.id,'veh',p.veh)+'</td><td>'+inp('ptn',p.id,'ins',p.ins,'date')+'</td><td class="'+st.c+'">'+st.t+'</td><td>'+inp('ptn',p.id,'note',p.note)+'</td><td class="noprint"><button type="button" data-oa="del-ptn" data-i="'+p.id+'">削除</button></td></tr>'});
+    h+='</tbody></table></div><p class="noprint"><button type="button" data-oa="add-ptn">協力会社を追加</button></p><p class="small mut">協力会社は、契約の台帳で「どの案件を任せるか」を選べます。許可番号は架空の例です。</p>';
+  }else if(ORD_VIEW==='ord'){
+    var sales=0,cost=0,outN=0;ORD.O.forEach(function(o){sales+=+o.price||0;cost+=(o.p1?+o.cost1||0:0);if(o.p1)outN++});
+    h+='<div class="kpis" style="margin:6px 0"><div class="kpi"><div class="l">受注金額の合計</div><div class="v">'+yen(sales)+'</div></div><div class="kpi"><div class="l">外注費</div><div class="v">'+yen(cost)+'</div></div><div class="kpi"><div class="l">差引（粗利）</div><div class="v">'+yen(sales-cost)+'</div><div class="d mut">'+(sales?Math.round((sales-cost)/sales*100):0)+'%</div></div><div class="kpi"><div class="l">外注に出している案件</div><div class="v">'+outN+'<small>/ '+ORD.O.length+'件</small></div></div></div>';
+    h+='<div style="overflow:auto"><table><thead><tr><th>荷主</th><th>種別</th><th>開始</th><th>終了</th><th>区間</th><th>貨物</th><th class="r">受注金額</th><th>実運送（1次）</th><th class="r">外注費</th><th>再委託先（2次）</th><th class="noprint"></th></tr></thead><tbody>';
+    ORD.O.forEach(function(o){
+      h+='<tr><td>'+inp('ord',o.id,'cust',o.cust)+'</td><td><select data-k="ord" data-i="'+o.id+'" data-f="kind" aria-label="種別"><option'+(o.kind==='定期'?' selected':'')+'>定期</option><option'+(o.kind==='スポット'?' selected':'')+'>スポット</option></select></td><td>'+inp('ord',o.id,'from',o.from,'date')+'</td><td>'+inp('ord',o.id,'to',o.to,'date')+'</td><td>'+inp('ord',o.id,'route',o.route)+'</td><td>'+inp('ord',o.id,'cargo',o.cargo)+'</td><td class="r">'+inp('ord',o.id,'price',o.price,'number')+'</td><td>'+selP(o.id,'p1',o.p1)+'</td><td class="r">'+(o.p1?inp('ord',o.id,'cost1',o.cost1,'number'):'<span class="mut">—</span>')+'</td><td>'+(o.p1?selP(o.id,'p2',o.p2):'<span class="mut">—</span>')+'</td><td class="noprint"><button type="button" data-oa="del-ord" data-i="'+o.id+'">削除</button></td></tr>'});
+    h+='</tbody></table></div><p class="noprint"><button type="button" data-oa="add-ord">契約を追加</button></p><p class="small mut">「実運送（1次）」に協力会社を選ぶと外注に出す案件になり、粗利が自動で計算されます。さらに別の会社に再委託する場合は、2次を選びます（多重下請の確認用）。</p>';
+  }else{
+    var warn2=0;
+    h+='<p class="small mut">契約ごとに、荷主から実際に運ぶ会社までのつながりを一覧にします。元請の自社名は下で入力できます。</p><div class="rate noprint"><div class="field"><label for="me-name">自社名（元請）</label><input type="text" id="me-name" data-k="me" value="'+esc(ORD.me)+'"></div></div><div class="doc"><h3>実運送体制管理簿（簡易版）　作成日 '+isoDay(new Date())+'</h3><div style="overflow:auto"><table><thead><tr><th>荷主</th><th>契約</th><th>期間</th><th>区間・貨物</th><th>運送の流れ（元請→下請）</th><th>実運送事業者</th><th>階層</th><th>確認</th></tr></thead><tbody>';
+    ORD.O.forEach(function(o){var c=chain(o),notes=[];
+      [o.p1,o.p2].forEach(function(id){if(id){var p=ORD.P.filter(function(x){return x.id===+id})[0];if(p&&insState(p.ins).c==='bad')notes.push(p.name+'の保険が期限切れ')}});
+      if(o.p2)notes.push('再委託あり（2次下請）');
+      if(notes.length)warn2++;
+      h+='<tr><td>'+esc(o.cust)+'</td><td>'+o.kind+'</td><td>'+esc(o.from===o.to?o.from:o.from+'〜'+o.to)+'</td><td>'+esc(o.route)+'<br><span class="mut small">'+esc(o.cargo)+'</span></td><td>'+c.map(esc).join(' → ')+'</td><td>'+esc(actual(o))+'</td><td>'+tier(c)+'</td><td class="'+(notes.length?'warn':'good')+'">'+(notes.length?esc(notes.join('／')):'問題なし')+'</td></tr>'});
+    h+='</tbody></table></div></div>'+(warn2?'<p class="small warn">確認が必要な契約が'+warn2+'件あります。</p>':'');
+  }
+  h+='<p class="small mut">この画面は商談用のデモです。実運送体制管理簿は、法令で定められた様式そのものではなく、記載項目の考え方を示す簡易版です。実際の作成・保存の義務や様式は、国土交通省の案内と行政書士・運行管理者に確認してください。協力会社名・許可番号・金額は架空の例です。</p>';
+  el.innerHTML=h;
+}
+function ordBook(){
+  var wb=XLSX.utils.book_new();
+  var a=[['協力会社名','許可番号','所在地','車両','保険の期限','状態','メモ']].concat(ORD.P.map(function(p){return [p.name,p.lic,p.addr,p.veh,p.ins,insState(p.ins).t,p.note]}));
+  var b=[['荷主','種別','開始','終了','区間','貨物','受注金額','実運送(1次)','外注費','再委託先(2次)']].concat(ORD.O.map(function(o){return [o.cust,o.kind,o.from,o.to,o.route,o.cargo,+o.price||0,o.p1?pName(o.p1):'自社',o.p1?+o.cost1||0:0,o.p2?pName(o.p2):'']}));
+  var c=[['荷主','契約','開始','終了','区間','貨物','運送の流れ','実運送事業者','階層']].concat(ORD.O.map(function(o){var ch=chain(o);return [o.cust,o.kind,o.from,o.to,o.route,o.cargo,ch.join(' → '),actual(o),tier(ch)]}));
+  [[a,'協力会社台帳'],[b,'契約台帳'],[c,'実運送体制管理簿']].forEach(function(x){XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(x[0]),x[1])});
+  return wb;
+}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-oa]');if(!b||!$('order').contains(b))return;
+  var a=b.getAttribute('data-oa'),i=+b.getAttribute('data-i');
+  if(a==='v-ptn'||a==='v-ord'||a==='v-reg'){ORD_VIEW=a.slice(2)}
+  else if(a==='add-ptn'){ORD.P.push({id:nextId(ORD.P),name:'新しい協力会社',lic:'',addr:'',veh:'',ins:'',note:''})}
+  else if(a==='del-ptn'){if(ORD.O.some(function(o){return o.p1===i||o.p2===i})&&!confirm('この会社は契約に使われています。削除すると、その契約は「自社で運ぶ」に戻ります。削除しますか？'))return;
+    ORD.P=ORD.P.filter(function(p){return p.id!==i});ORD.O.forEach(function(o){if(o.p1===i){o.p1=0;o.cost1=0}if(o.p2===i)o.p2=0})}
+  else if(a==='add-ord'){ORD.O.push({id:nextId(ORD.O),cust:'新しい荷主',kind:'スポット',from:isoDay(new Date()),to:isoDay(new Date()),route:'',cargo:'',price:0,p1:0,cost1:0,p2:0})}
+  else if(a==='del-ord'){ORD.O=ORD.O.filter(function(o){return o.id!==i})}
+  else if(a==='reset'){if(!confirm('入力した内容を消して、サンプルに戻します。よろしいですか？'))return;ORD=ordSample()}
+  else if(a==='print'){document.body.setAttribute('data-pr','order');window.print();return}
+  else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(ordBook(),'受発注・協力会社_'+stamp()+'.xlsx');return}
+  ordSave();renderOrder();
+});
+document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#order'))return;
+  var k=t.getAttribute('data-k');if(!k)return;
+  if(k==='me'){ORD.me=t.value.trim()||'（貴社名）'}
+  else{var arr=k==='ptn'?ORD.P:ORD.O,id=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),o=arr.filter(function(x){return x.id===id})[0];if(!o)return;
+    var num=(f==='price'||f==='cost1'||f==='p1'||f==='p2');o[f]=num?(parseFloat(t.value)||0):t.value;
+    if(f==='p1'&&!o.p1){o.cost1=0;o.p2=0}}
+  ordSave();renderOrder();
+});
+renderOrder();
 
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
