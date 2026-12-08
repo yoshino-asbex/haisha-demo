@@ -1,0 +1,12 @@
+{
+  "name": "haisha-demo",
+  "private": true,
+  "type": "module",
+  "description": "自動配車デモ（画面は静的。保存とログインはVercelの関数とNeon）",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

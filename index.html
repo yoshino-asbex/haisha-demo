@@ -206,13 +206,27 @@ body{padding-top:0}
 #faxprint{display:none}
 @media(max-width:640px){#plan .pcal{gap:3px}#plan .pcell{min-height:64px;padding:4px;font-size:12px}}
 @media print{body[data-pr=fax] .wrap,body[data-pr=fax] .apppane{display:none!important}body[data-pr=fax] #faxprint{display:block!important;color:#000;background:#fff}#plan .noprint{display:none!important}}
+
+#hs-login{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px}
+#hs-login.on{display:flex}
+#hs-login .box{background:#fff;border-radius:12px;padding:22px 22px 18px;width:100%;max-width:340px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#hs-login h2{margin:0 0 6px;font-size:17px}
+#hs-login p{margin:0 0 12px;font-size:13px;color:#555}
+#hs-login input{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px}
+#hs-login button{margin-top:10px;width:100%;padding:10px;font-size:15px;font-weight:700}
+#hs-login .err{color:#b91c1c;font-size:13px;min-height:18px;margin-top:6px}
+#hsstat{display:none;font-size:12px;color:#555;margin-left:auto;padding:0 4px;white-space:nowrap}
+#hsstat.on{display:inline-block}
+#hsstat button{font-size:12px;padding:2px 8px;min-height:0;margin-left:6px}
+@media print{#hs-login,#hsstat{display:none!important}}
 </style>
 </head>
 <body>
 <div id="faxprint"></div>
+<div id="hs-login"><form class="box" id="hs-form"><h2>ログイン</h2><p>入力した内容を保存するため、合言葉を入れてください。</p><input type="password" id="hs-pass" autocomplete="current-password" placeholder="合言葉"><div class="err" id="hs-err"></div><button type="submit">ログイン</button></form></div>
   <header class="appbar">
     <div class="appbar-in">
-      <h1>自動配車デモ</h1>
+      <h1>自動配車デモ <span id="hsstat"></span></h1>
       <p class="sub" id="sub">埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。</p>
     </div>
     <nav class="apptabs" role="tablist" aria-label="画面の切り替え">
@@ -1527,6 +1541,67 @@ $('tab-auto').addEventListener('click',function(){mode='auto';render()});
 $('tab-man').addEventListener('click',function(){mode='man';render()});
 fillCfg();$('cfg-apply').addEventListener('click',reapply);$('cfg-reset').addEventListener('click',function(){CFG=Object.assign({},CFG0);fillCfg();reapply()});
 setup();mode='man';render();run();
+
+/* ===== サーバー保存（Vercel + Neon）。/api が無い環境（GitHub Pages等）ではこれまで通りブラウザ内保存 ===== */
+var HS={on:false,ver:{plan:0,order:0},timers:{},busy:{},dirty:{}};
+function hsStat(msg,login){var e=$('hsstat');if(!e)return;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-out">ログアウト</button>':'')):''}
+function hsApi(path,opt){opt=opt||{};opt.credentials='same-origin';return fetch(path,opt)}
+function hsApply(key,data){if(key==='plan'){PLN=data;renderPlan()}else{ORD=data;renderOrder()}}
+function hsCur(key){return key==='plan'?PLN:ORD}
+function hsPull(key){
+  return hsApi('/api/state?key='+key).then(function(r){
+    if(r.status===401){hsShowLogin();throw new Error('auth')}
+    if(!r.ok)throw new Error('http '+r.status);
+    return r.json()
+  }).then(function(j){
+    HS.ver[key]=j.version||0;
+    if(j.data){hsApply(key,j.data)}
+    else{var cur=hsCur(key);if(!cur){key==='plan'?plnLoad():ordLoad();cur=hsCur(key)}return hsPush(key)}
+  })
+}
+function hsPush(key){
+  var cur=hsCur(key);if(!cur)return Promise.resolve();
+  if(HS.busy[key]){HS.dirty[key]=true;return Promise.resolve()}
+  HS.busy[key]=true;hsStat('保存中…',true);
+  return hsApi('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key,version:HS.ver[key],data:cur})}).then(function(r){
+    if(r.status===401){hsShowLogin();throw new Error('auth')}
+    if(r.status===409){return hsPull(key).then(function(){hsStat('他の画面で更新されていたため、最新の内容を読み込みました',true)}).then(function(){throw new Error('conflict')})}
+    if(!r.ok)throw new Error('http '+r.status);
+    return r.json()
+  }).then(function(j){HS.ver[key]=j.version;hsStat('保存済み',true)}).catch(function(e){if(e.message!=='conflict'&&e.message!=='auth')hsStat('保存できませんでした（通信を確認）',true)}).then(function(){
+    HS.busy[key]=false;if(HS.dirty[key]){HS.dirty[key]=false;hsQueue(key)}
+  })
+}
+function hsQueue(key){if(!HS.on)return;clearTimeout(HS.timers[key]);hsStat('保存中…',true);HS.timers[key]=setTimeout(function(){hsPush(key)},500)}
+function hsShowLogin(){hsStat('',false);$('hs-login').className='on';setTimeout(function(){$('hs-pass').focus()},50)}
+function hsStart(){
+  HS.on=true;
+  var o1=ordSave,p1=plnSave;
+  ordSave=function(){o1();hsQueue('order')};
+  plnSave=function(){p1();hsQueue('plan')};
+  hsStat('読み込み中…',true);
+  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){hsStat('保存済み（このデータはサーバーに保存されます）',true)}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
+}
+var hsHooked=false;
+function hsInit(){
+  hsApi('/api/me').then(function(r){
+    if(r.status===404||r.status===405)return;
+    if(r.status===401){hsShowLogin();return}
+    if(r.ok&&!hsHooked){hsHooked=true;hsStart()}
+  }).catch(function(){})
+}
+$('hs-form').addEventListener('submit',function(ev){
+  ev.preventDefault();$('hs-err').textContent='';
+  hsApi('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:$('hs-pass').value})}).then(function(r){
+    if(r.ok){$('hs-pass').value='';$('hs-login').className='';if(!hsHooked){hsHooked=true;hsStart()}else{hsStart2()}}
+    else $('hs-err').textContent=r.status===401?'合言葉が違います':'ログインできませんでした'
+  }).catch(function(){$('hs-err').textContent='通信できませんでした'})
+});
+function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){hsStat('保存済み',true)}).catch(function(){})}
+document.addEventListener('click',function(ev){
+  var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){location.reload()})}
+});
+hsInit();
 </script>
 <script src="import.js"></script>
 </body>
