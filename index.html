@@ -952,7 +952,7 @@ function inp(k,id,f,v,type,extra){return '<input '+(type==='number'?'type="numbe
 function selP(id,f,v){return '<select data-k="ord" data-i="'+id+'" data-f="'+f+'" aria-label="協力会社"><option value="0">'+(f==='p1'?'自社で運ぶ':'なし')+'</option>'+ORD.P.map(function(p){return '<option value="'+p.id+'"'+(+v===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select>'}
 function renderOrder(){
   var el=$('order');if(!el)return;if(!ORD)ordLoad();
-  var h='<h2>受発注・協力会社の管理（デモ）</h2><p class="small mut noprint">協力会社の台帳、荷主との契約（定期・スポット）、そして「実運送体制管理簿」までを1つにつなげた例です。入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。</p>'+
+  var h='<h2>受発注・協力会社の管理（デモ）</h2><p class="small mut noprint">協力会社の台帳、荷主との契約（定期・スポット）、そして「実運送体制管理簿」までを1つにつなげた例です。'+hsWhere()+'</p>'+
    '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-oa="v-ptn" aria-pressed="'+(ORD_VIEW==='ptn')+'">協力会社の台帳</button><button class="tab" type="button" data-oa="v-ord" aria-pressed="'+(ORD_VIEW==='ord')+'">契約・受注の台帳</button><button class="tab" type="button" data-oa="v-reg" aria-pressed="'+(ORD_VIEW==='reg')+'">実運送体制管理簿</button><span class="exp"><button type="button" data-oa="print">印刷 / PDF保存</button> <button type="button" data-oa="xls">Excelに出力</button> <button type="button" data-oa="reset">サンプルに戻す</button></span></div>';
   if(ORD_VIEW==='ptn'){
     var warn=ORD.P.filter(function(p){return insState(p.ins).c!=='good'}).length;
@@ -1107,7 +1107,7 @@ function renderPlan(){
   var off=(new Date().getDay()+6)%7,start=-off,busy=0,tmpN=PLN.J.filter(function(x){return x.st!=='確定'}).length,pend=plnPending();
   var cells='';
   for(var k=0;k<28;k++){var d=addDays(start+k),u=plnUnits(d),lv=plnLvl(u.u);if(lv!=='ok'&&d>=today)busy++}
-  var h='<h2>先の受注・変更連絡（デモ）</h2><p class="small mut noprint">2〜3週間先の案件を日付つきでためておき、日程や数量が変わったときに、影響と連絡先・連絡の文面（電話メモ・FAX）を出す例です。入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。荷主名・電話番号はすべて架空です。</p>'+
+  var h='<h2>先の受注・変更連絡（デモ）</h2><p class="small mut noprint">2〜3週間先の案件を日付つきでためておき、日程や数量が変わったときに、影響と連絡先・連絡の文面（電話メモ・FAX）を出す例です。'+hsWhere()+'荷主名・電話番号はすべて架空です。</p>'+
     '<div class="kpis" style="margin:6px 0"><div class="kpi"><div class="l">先の案件</div><div class="v">'+PLN.J.length+'<small>件</small></div></div><div class="kpi"><div class="l">仮押さえ</div><div class="v">'+tmpN+'<small>件</small></div></div><div class="kpi"><div class="l">混雑・超過の日（4週間）</div><div class="v'+(busy?' warn':'')+'">'+busy+'<small>日</small></div></div><div class="kpi"><div class="l">連絡がまだの変更</div><div class="v'+(pend?' bad':'')+'">'+pend+'<small>件</small></div></div></div>'+
     '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-pa="v-cal" aria-pressed="'+(PLN_VIEW==='cal')+'">カレンダー</button><button class="tab" type="button" data-pa="v-list" aria-pressed="'+(PLN_VIEW==='list')+'">案件の一覧</button><button class="tab" type="button" data-pa="v-chg" aria-pressed="'+(PLN_VIEW==='chg')+'">変更と連絡'+(pend?'（'+pend+'）':'')+'</button><span class="exp"><button type="button" data-pa="reset">サンプルに戻す</button></span></div>'+
     (PLN_NOTE?'<div class="note noprint">'+esc(PLN_NOTE)+'</div>':'');
@@ -1542,6 +1542,7 @@ $('tab-man').addEventListener('click',function(){mode='man';render()});
 fillCfg();$('cfg-apply').addEventListener('click',reapply);$('cfg-reset').addEventListener('click',function(){CFG=Object.assign({},CFG0);fillCfg();reapply()});
 setup();mode='man';render();run();
 
+function hsWhere(){return (typeof HS!=='undefined'&&HS&&HS.on)?'入力した内容はサーバーに保存されます（合言葉でログインした人だけが見られます）。':'入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。'}
 /* ===== サーバー保存（Vercel + Neon）。/api が無い環境（GitHub Pages等）ではこれまで通りブラウザ内保存 ===== */
 var HS={on:false,ver:{plan:0,order:0},timers:{},busy:{},dirty:{}};
 function hsStat(msg,login){var e=$('hsstat');if(!e)return;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-out">ログアウト</button>':'')):''}
@@ -1580,7 +1581,7 @@ function hsStart(){
   ordSave=function(){o1();hsQueue('order')};
   plnSave=function(){p1();hsQueue('plan')};
   hsStat('読み込み中…',true);
-  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){hsStat('保存済み（このデータはサーバーに保存されます）',true)}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
+  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();hsStat('保存済み（このデータはサーバーに保存されます）',true)}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
 }
 var hsHooked=false;
 function hsInit(){
@@ -1597,7 +1598,7 @@ $('hs-form').addEventListener('submit',function(ev){
     else $('hs-err').textContent=r.status===401?'合言葉が違います':'ログインできませんでした'
   }).catch(function(){$('hs-err').textContent='通信できませんでした'})
 });
-function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){hsStat('保存済み',true)}).catch(function(){})}
+function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();hsStat('保存済み',true)}).catch(function(){})}
 document.addEventListener('click',function(ev){
   var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){location.reload()})}
 });
