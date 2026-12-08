@@ -184,9 +184,32 @@ body{padding-top:0}
 @media print{.appbar{display:none!important}}
 #dropbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:rgba(30,43,58,.96);color:#fff}#dropbar .mut{color:#b8c6d4}.dropchip{border:2px dashed #8fb3d9;border-radius:8px;padding:8px 14px;background:#2b3d52;font-weight:600}.dropchip.dropping{background:var(--accent);border-style:solid}
 @media print{#dropbar{display:none!important}}
+
+#plan h2{font-size:15px;margin:0 0 4px} #plan h3{font-size:14px;margin:0 0 6px}
+#plan .pcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:8px 0}
+#plan .pdow{text-align:center;font-size:12px;color:var(--muted)}
+#plan .pcell{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:6px 8px;min-height:86px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;min-width:0}
+#plan .pcell.past{opacity:.45} #plan .pcell.today{border-color:var(--accent);border-width:2px} #plan .pcell[aria-pressed=true]{outline:2px solid var(--ink)}
+#plan .pcell.warn{border-color:var(--warn)} #plan .pcell.bad{border-color:var(--bad)}
+#plan .pbar{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
+#plan .pbar .fix{background:var(--accent)} #plan .pbar .tmp{background:repeating-linear-gradient(45deg,var(--accent) 0 3px,transparent 3px 6px)}
+#plan input[type=text],#plan input[type=date],#plan input[type=number],#plan select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px;min-width:70px}
+#plan input[type=number]{width:84px} #plan td input[type=text]{width:100%;min-width:120px}
+#plan textarea{width:100%;min-height:170px;font:inherit;font-size:13px;line-height:1.6;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+#plan .doc{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+#plan .note{background:var(--surface);border:1px solid var(--accent);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
+#plan .ct{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+#plan .ct .hd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+#plan ul.imp{margin:4px 0 4px 18px;padding:0;font-size:13px}
+#plan-badge{display:inline-block;margin-left:6px;min-width:18px;padding:0 6px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;text-align:center}
+#plan-badge:empty{display:none}
+#faxprint{display:none}
+@media(max-width:640px){#plan .pcal{gap:3px}#plan .pcell{min-height:64px;padding:4px;font-size:12px}}
+@media print{body[data-pr=fax] .wrap,body[data-pr=fax] .apppane{display:none!important}body[data-pr=fax] #faxprint{display:block!important;color:#000;background:#fff}#plan .noprint{display:none!important}}
 </style>
 </head>
 <body>
+<div id="faxprint"></div>
   <header class="appbar">
     <div class="appbar-in">
       <h1>自動配車デモ</h1>
@@ -194,6 +217,7 @@ body{padding-top:0}
     </div>
     <nav class="apptabs" role="tablist" aria-label="画面の切り替え">
       <button type="button" role="tab" class="apptab" data-tab="dispatch" aria-selected="true">配車</button>
+      <button type="button" role="tab" class="apptab" data-tab="plan" aria-selected="false">先の受注・変更<span id="plan-badge"></span></button>
       <button type="button" role="tab" class="apptab" data-tab="ops" aria-selected="false">運行管理</button>
       <button type="button" role="tab" class="apptab" data-tab="after" aria-selected="false">日報・請求</button>
       <button type="button" role="tab" class="apptab" data-tab="order" aria-selected="false">受発注・協力会社</button>
@@ -232,6 +256,10 @@ body{padding-top:0}
     </details>
   </div>
 
+  </section>
+
+  <section class="apppane" id="pane-plan" role="tabpanel" hidden>
+  <div class="card" id="plan"></div>
   </section>
 
   <section class="apppane" id="pane-ops" role="tabpanel" hidden>
@@ -969,6 +997,160 @@ document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.
 });
 renderOrder();
 
+/* ===== 先の受注・変更連絡（デモ）：カレンダー／案件／変更の影響と連絡文面 ===== */
+var PLN_KEY='haisha-plan-v1',PLN=null,PLN_VIEW='cal',PLN_SEL=null,PLN_NOTE='';
+var DOWN=['日','月','火','水','木','金','土'];
+function mdw(iso){if(!iso)return '（日付なし）';var d=new Date(iso+'T00:00:00');return (d.getMonth()+1)+'/'+d.getDate()+'（'+DOWN[d.getDay()]+'）'}
+function slotU(x){return x==='終日'?1:.5}
+function slotOv(a,b){return a==='終日'||b==='終日'||a===b}
+function vehName(v){return v?v+'号車':'未定'}
+function drvName(v){return v?'ドライバー'+String.fromCharCode(64+v)+'（'+v+'号車）':'未定'}
+function plnSample(){
+  var n=0,J=[];
+  function j(d,c,route,cargo,kg,slot,st,veh){J.push({id:++n,date:addDays(d),cust:c,route:route,cargo:cargo,kg:kg,slot:slot,st:st,veh:veh})}
+  j(1,1,'草加→都内スーパー各店','食品（常温）',2400,'終日','確定',1);
+  j(1,2,'草加→千葉北西部','日用品',1800,'午前','確定',2);
+  j(2,1,'草加→川越','食品（冷蔵）',900,'午後','確定',3);
+  j(4,3,'草加→つくば','冷凍食品',1500,'終日','確定',4);
+  j(9,1,'草加→都内スーパー各店（東部）','食品（常温）',2600,'終日','確定',1);
+  j(9,1,'草加→都内スーパー各店（西部）','食品（常温）',2200,'終日','確定',2);
+  j(9,1,'草加→川越','食品（冷蔵）',1500,'終日','仮',0);
+  j(9,2,'草加→千葉北西部','日用品',2000,'終日','確定',3);
+  j(9,2,'草加→千葉東部','日用品',1700,'終日','仮',0);
+  j(9,2,'草加→埼玉県北部','建材',3000,'終日','確定',4);
+  j(9,3,'草加→つくば','冷凍食品',1800,'終日','仮',0);
+  j(9,3,'草加→土浦','冷凍食品',900,'午前','確定',5);
+  j(9,3,'草加→水戸','冷凍食品',1200,'午後','仮',0);
+  j(15,2,'草加→埼玉県北部','建材',2800,'終日','仮',0);
+  j(16,1,'草加→都内スーパー各店','食品（常温）',2400,'終日','仮',0);
+  j(18,3,'草加→つくば','冷凍食品',1500,'終日','仮',0);
+  j(22,1,'草加→川越','食品（冷蔵）',800,'午前','仮',0);
+  j(23,2,'草加→千葉北西部','日用品',1800,'午後','仮',0);
+  return {fleet:10,
+    C:[{id:1,n:'サンプル食品（株）',via:'電話',who:'ご担当者様（架空）',tel:'03-0000-0001',fax:'03-0000-1001'},
+       {id:2,n:'デモ商事（株）',via:'FAX',who:'ご担当者様（架空）',tel:'03-0000-0002',fax:'03-0000-1002'},
+       {id:3,n:'テスト物産（株）',via:'電話',who:'ご担当者様（架空）',tel:'03-0000-0003',fax:'03-0000-1003'}],
+    J:J,L:[]};
+}
+function plnLoad(){try{var t=JSON.parse(localStorage.getItem(PLN_KEY));if(t&&t.J&&t.C&&t.L){PLN=t;return}}catch(e){}PLN=plnSample()}
+function plnSave(){try{localStorage.setItem(PLN_KEY,JSON.stringify(PLN))}catch(e){}}
+function pCust(id){return PLN.C.filter(function(c){return c.id===+id})[0]||{id:0,n:'（荷主）',via:'電話',who:'',tel:'',fax:''}}
+function plnUnits(date){var f=0,t=0;PLN.J.forEach(function(x){if(x.date===date){if(x.st==='確定')f+=slotU(x.slot);else t+=slotU(x.slot)}});return {f:f,t:t,u:f+t}}
+function plnLvl(u){var r=u/PLN.fleet;return r>1?'bad':r>=.8?'warn':'ok'}
+function plnConf(x){if(!x.veh)return [];return PLN.J.filter(function(y){return y.id!==x.id&&y.veh===x.veh&&y.date===x.date&&slotOv(x.slot,y.slot)})}
+function plnLog(type,job,from,to){PLN.L.unshift({id:nextId(PLN.L),type:type,at:new Date().toLocaleString('ja-JP'),
+  j:{id:job.id,cust:job.cust,route:job.route,cargo:job.cargo,date:job.date,kg:job.kg,slot:job.slot,st:job.st,veh:job.veh},from:from,to:to,forms:{},sent:{}})}
+function plnTitle(ch){return {date:'日程変更',kg:'数量変更',slot:'時間帯の変更',st:(ch.to==='確定'?'確定':'仮押さえへの変更'),veh:'担当車両の変更',cancel:'キャンセル','new':'新規の受注'}[ch.type]}
+function plnFT(ch){var t=ch.type;
+  return t==='date'?mdw(ch.from)+' → '+mdw(ch.to):t==='kg'?ch.from+'kg → '+ch.to+'kg':t==='slot'?ch.from+' → '+ch.to:t==='st'?(ch.from==='確定'?'確定':'仮押さえ')+' → '+(ch.to==='確定'?'確定':'仮押さえ'):t==='veh'?vehName(ch.from)+' → '+vehName(ch.to):t==='cancel'?'キャンセル':'新規：'+mdw(ch.j.date)+'　'+ch.j.slot+'　'+ch.j.kg+'kg'}
+function plnContacts(ch){
+  var j=ch.j,c=pCust(j.cust),r=[],dv={};
+  if(ch.type!=='veh')r.push({k:'cust',who:'荷主　'+c.n,forms:['電話','FAX'],def:c.via,kind:'cust'});
+  if(ch.type==='veh'){if(ch.from)dv[ch.from]='out';if(ch.to)dv[ch.to]='in'}else if(j.veh)dv[j.veh]='chg';
+  Object.keys(dv).forEach(function(v){r.push({k:'drv'+v,who:'ドライバー　'+drvName(+v),forms:['電話','メッセージ'],def:'電話',kind:'drv',v:+v,role:dv[v]})});
+  return r;
+}
+function plnMsg(ch,ct,form){
+  var j=ch.j,c=pCust(j.cust),me=(typeof ORD!=='undefined'&&ORD&&ORD.me)||'（貴社名）',today=isoDay(new Date());
+  var base='案件：'+j.route+'（'+j.cargo+'）\n対象日：'+mdw(ch.type==='date'?ch.to:j.date)+'　'+j.slot+'　'+j.kg+'kg';
+  if(ct.kind==='cust'){
+    if(form==='FAX')return 'FAX送付状（'+plnTitle(ch)+'のご連絡）\n\n'+c.n+'　御中\nFAX：'+c.fax+'\n送信日：'+today+'\n差出人：'+me+'\n\n平素よりお世話になっております。\n下記の件につきまして、ご連絡いたします。\n\n'+base+'\n【内容】'+plnFT(ch)+'\n\n内容をご確認のうえ、お手数ですが、ご返信（FAXまたはお電話）をお願いいたします。\n以上';
+    return '【電話メモ】'+c.n+'　'+c.who+'　TEL '+c.tel+'\n\n要件：'+plnTitle(ch)+'のご連絡\n'+base+'\n内容：'+plnFT(ch)+'\n\n話すこと\n1. 名乗り、「'+plnTitle(ch)+'」の件であることを伝える\n2. 変更前→変更後を伝える（'+plnFT(ch)+'）\n3. 先方の都合（時間帯・受け入れ・荷姿）を確認する\n4. 復唱して終える。内容をメモし、必要ならFAXで書面も送る'+(ch.type==='kg'?'\n5. 数量が増えるときは、積めるか（車両）を確認してから返事をする':'')+(ch.type==='cancel'?'\n5. キャンセルの理由と、代わりの日程の予定を聞く':'')+(ch.type==='st'&&ch.to==='確定'?'\n5. 確定後の変更はお受けできる範囲を伝える':'');
+  }
+  var role=ct.role==='out'?'担当から外れます':ct.role==='in'?'担当になります':'変更があります';
+  if(form==='電話')return '【電話メモ】'+drvName(ct.v)+'\n\n要件：'+plnTitle(ch)+'の件で、'+role+'\n'+base+'\n内容：'+plnFT(ch)+'\n\n話すこと\n1. '+role+'ことを伝える\n2. 変更前→変更後を伝える（'+plnFT(ch)+'）\n3. 出発時刻・積み込みの時間帯に影響がないか確認する\n4. 復唱して終える';
+  return drvName(ct.v)+'さん\nお疲れさまです。'+plnTitle(ch)+'の件で、'+role+'。\n'+base+'\n内容：'+plnFT(ch)+'\n確認したら、返信をお願いします。';
+}
+function plnImpact(ch){
+  var o=[],j=ch.j,live=PLN.J.filter(function(x){return x.id===j.id})[0];
+  function lv(date,label){var u=plnUnits(date).u,r=u/PLN.fleet;o.push(r>1?{c:'bad',t:label+'は枠が足りません（'+u+'／'+PLN.fleet+'台分）。外注か日程の調整が必要'}:r>=.8?{c:'warn',t:label+'は混雑しています（'+u+'／'+PLN.fleet+'台分）'}:{c:'good',t:label+'は余裕があります（'+u+'／'+PLN.fleet+'台分）'})}
+  function cf(){if(!live)return;plnConf(live).forEach(function(y){o.push({c:'bad',t:vehName(live.veh)+'は'+mdw(live.date)+'の同じ時間帯に、別の案件があります（'+pCust(y.cust).n+'）'})})}
+  var t=ch.type;
+  if(t==='date'){o.push({c:'warn',t:'元の日程 '+mdw(ch.from)+' の枠が空きます'});lv(ch.to,'新しい日程 '+mdw(ch.to));cf();if(j.st==='確定')o.push({c:'warn',t:'確定済みの案件です。荷主とドライバーへの連絡が必要です'})}
+  else if(t==='kg'){var d=ch.to-ch.from;o.push({c:d>0?'warn':'good',t:'数量 '+ch.from+'kg → '+ch.to+'kg（'+(d>0?'+':'')+d+'kg）'+(d>0?'。担当車両の積載量が足りるか確認してください':'。積み残しの心配は減ります')})}
+  else if(t==='slot'){lv(j.date,mdw(j.date));cf()}
+  else if(t==='st'){if(ch.to==='確定')o.push(live&&!live.veh?{c:'warn',t:'確定になりましたが、担当車両が未定です'}:{c:'good',t:'確定です。ドライバーへ連絡してください'});else o.push({c:'warn',t:'確定から仮押さえに戻りました。車両の手配を保留してよいか確認してください'})}
+  else if(t==='veh'){cf();o.push({c:'good',t:'担当 '+vehName(ch.from)+' → '+vehName(ch.to)+'。前後のドライバーに連絡が必要です'})}
+  else if(t==='cancel'){o.push({c:'good',t:mdw(j.date)+' の枠が空きます'});if(j.veh)o.push({c:'warn',t:drvName(j.veh)+'の予定が空きます。連絡してください'})}
+  else if(t==='new'){lv(j.date,mdw(j.date));if(j.st!=='確定')o.push({c:'warn',t:'仮押さえです。確定の連絡を待ちます'})}
+  return o;
+}
+function pin(id,f,v,type){return '<input type="'+(type||'text')+'" data-pf="'+f+'" data-i="'+id+'" value="'+esc(v==null?'':v)+'" aria-label="'+f+'">'}
+function psel(id,f,opts,v){return '<select data-pf="'+f+'" data-i="'+id+'" aria-label="'+f+'">'+opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(String(o[0])===String(v)?' selected':'')+'>'+esc(o[1])+'</option>'}).join('')+'</select>'}
+function plnTable(list){
+  if(!list.length)return '<p class="small mut">案件はありません。</p>';
+  var vo=[[0,'未定']];for(var i=1;i<=PLN.fleet;i++)vo.push([i,i+'号車']);
+  var co=PLN.C.map(function(c){return [c.id,c.n]});
+  var h='<div style="overflow:auto"><table><thead><tr><th>日付</th><th>荷主</th><th>区間</th><th>貨物</th><th class="r">数量(kg)</th><th>時間帯</th><th>状態</th><th>担当車両</th><th>確認</th><th class="noprint"></th></tr></thead><tbody>';
+  list.forEach(function(x){var cf=plnConf(x),v2=vo.slice();if(x.veh>PLN.fleet)v2.push([x.veh,x.veh+'号車']);
+    h+='<tr><td>'+pin(x.id,'date',x.date,'date')+'<div class="small mut">'+mdw(x.date)+'</div></td><td>'+psel(x.id,'cust',co,x.cust)+'</td><td>'+pin(x.id,'route',x.route)+'</td><td>'+pin(x.id,'cargo',x.cargo)+'</td><td class="r">'+pin(x.id,'kg',x.kg,'number')+'</td><td>'+psel(x.id,'slot',[['午前','午前'],['午後','午後'],['終日','終日']],x.slot)+'</td><td>'+psel(x.id,'st',[['仮','仮押さえ'],['確定','確定']],x.st)+'</td><td>'+psel(x.id,'veh',v2,x.veh)+'</td><td>'+(cf.length?'<span class="bad small">⚠ 重複：'+esc(pCust(cf[0].cust).n)+'</span>':x.st==='確定'&&!x.veh?'<span class="warn small">車両が未定</span>':'<span class="good small">OK</span>')+'</td><td class="noprint"><button type="button" data-pa="cancel" data-i="'+x.id+'">キャンセル</button></td></tr>'});
+  return h+'</tbody></table></div>';
+}
+function plnPending(){return PLN.L.filter(function(ch){return plnContacts(ch).some(function(ct){return !ch.sent[ct.k]})}).length}
+function renderPlan(){
+  var el=$('plan');if(!el)return;if(!PLN)plnLoad();
+  var today=isoDay(new Date());if(!PLN_SEL)PLN_SEL=addDays(1);
+  var off=(new Date().getDay()+6)%7,start=-off,busy=0,tmpN=PLN.J.filter(function(x){return x.st!=='確定'}).length,pend=plnPending();
+  var cells='';
+  for(var k=0;k<28;k++){var d=addDays(start+k),u=plnUnits(d),lv=plnLvl(u.u);if(lv!=='ok'&&d>=today)busy++}
+  var h='<h2>先の受注・変更連絡（デモ）</h2><p class="small mut noprint">2〜3週間先の案件を日付つきでためておき、日程や数量が変わったときに、影響と連絡先・連絡の文面（電話メモ・FAX）を出す例です。入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。荷主名・電話番号はすべて架空です。</p>'+
+    '<div class="kpis" style="margin:6px 0"><div class="kpi"><div class="l">先の案件</div><div class="v">'+PLN.J.length+'<small>件</small></div></div><div class="kpi"><div class="l">仮押さえ</div><div class="v">'+tmpN+'<small>件</small></div></div><div class="kpi"><div class="l">混雑・超過の日（4週間）</div><div class="v'+(busy?' warn':'')+'">'+busy+'<small>日</small></div></div><div class="kpi"><div class="l">連絡がまだの変更</div><div class="v'+(pend?' bad':'')+'">'+pend+'<small>件</small></div></div></div>'+
+    '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-pa="v-cal" aria-pressed="'+(PLN_VIEW==='cal')+'">カレンダー</button><button class="tab" type="button" data-pa="v-list" aria-pressed="'+(PLN_VIEW==='list')+'">案件の一覧</button><button class="tab" type="button" data-pa="v-chg" aria-pressed="'+(PLN_VIEW==='chg')+'">変更と連絡'+(pend?'（'+pend+'）':'')+'</button><span class="exp"><button type="button" data-pa="reset">サンプルに戻す</button></span></div>'+
+    (PLN_NOTE?'<div class="note noprint">'+esc(PLN_NOTE)+'</div>':'');
+  if(PLN_VIEW==='cal'){
+    h+='<div class="small" style="margin:4px 0"><label>車両台数 <input type="number" min="1" max="99" data-pfleet value="'+PLN.fleet+'">台</label>　<span class="mut">1台は終日で1、午前か午後だけなら0.5として数えます。色の濃い帯＝確定、斜線＝仮押さえ。</span></div><div class="pcal">'+DOWN.slice(1).concat(DOWN[0]).map(function(w){return '<div class="pdow">'+w+'</div>'}).join('')+'</div><div class="pcal">';
+    for(var q=0;q<28;q++){var dd=addDays(start+q),uu=plnUnits(dd),lv2=plnLvl(uu.u),cnt=PLN.J.filter(function(x){return x.date===dd}).length,tp=PLN.J.filter(function(x){return x.date===dd&&x.st!=='確定'}).length;
+      var wF=Math.min(100,uu.f/PLN.fleet*100),wT=Math.min(100-wF,uu.t/PLN.fleet*100);
+      h+='<button type="button" class="pcell'+(dd<today?' past':'')+(dd===today?' today':'')+(lv2!=='ok'?' '+lv2:'')+'" data-pa="day" data-d="'+dd+'" aria-pressed="'+(dd===PLN_SEL)+'"><b>'+(+dd.slice(5,7))+'/'+(+dd.slice(8))+'</b><div class="pbar"><i class="fix" style="width:'+wF+'%"></i><i class="tmp" style="width:'+wT+'%"></i></div><span class="small '+(lv2==='bad'?'bad':lv2==='warn'?'warn':'mut')+'">'+(cnt?cnt+'件'+(tp?'（仮'+tp+'）':''):'—')+(lv2==='bad'?' 超過':lv2==='warn'?' 混雑':'')+'</span></button>'}
+    var dl=PLN.J.filter(function(x){return x.date===PLN_SEL});
+    h+='</div><h3 style="margin-top:12px">'+mdw(PLN_SEL)+'の案件　<span class="small mut">'+plnUnits(PLN_SEL).u+'／'+PLN.fleet+'台分</span></h3>'+plnTable(dl)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+PLN_SEL+'">この日に案件を追加</button></p>';
+  }else if(PLN_VIEW==='list'){
+    var all=PLN.J.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:slotU(b.slot)-slotU(a.slot)});
+    h+=plnTable(all)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+addDays(14)+'">案件を追加</button></p><p class="small mut">日付・数量・時間帯・状態・担当車両を変えると、「変更と連絡」に記録され、影響と連絡の文面が出ます。</p>';
+  }else{
+    if(!PLN.L.length)h+='<p class="small mut">まだ変更はありません。「カレンダー」か「案件の一覧」で、日付や数量などを変えてみてください。</p>';
+    PLN.L.forEach(function(ch){
+      var imp=plnImpact(ch),cts=plnContacts(ch);
+      h+='<div class="doc"><h3>'+plnTitle(ch)+'　'+esc(pCust(ch.j.cust).n)+'　<span class="mut small">'+esc(ch.j.route)+'（'+esc(ch.j.cargo)+'）</span></h3><div class="small mut">記録：'+esc(ch.at)+'</div><div style="margin:4px 0"><b>内容：</b>'+esc(plnFT(ch))+'</div><div><b>影響</b><ul class="imp">'+imp.map(function(m){return '<li class="'+m.c+'">'+esc(m.t)+'</li>'}).join('')+'</ul></div>';
+      cts.forEach(function(ct){var f=ch.forms[ct.k]||ct.def,txt=plnMsg(ch,ct,f);
+        h+='<div class="ct"><div class="hd"><b>'+esc(ct.who)+'</b><label class="small">手段 <select data-pc="form" data-i="'+ch.id+'" data-k="'+ct.k+'">'+ct.forms.map(function(x){return '<option'+(x===f?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label><button type="button" data-pa="copy" data-i="'+ch.id+'" data-k="'+ct.k+'">文面をコピー</button>'+(ct.kind==='cust'&&f==='FAX'?'<button type="button" data-pa="fax" data-i="'+ch.id+'" data-k="'+ct.k+'">FAXを印刷</button>':'')+'<label class="small"><input type="checkbox" data-pc="sent" data-i="'+ch.id+'" data-k="'+ct.k+'"'+(ch.sent[ct.k]?' checked':'')+'> 連絡済み</label></div><textarea readonly aria-label="連絡の文面">'+esc(txt)+'</textarea></div>'});
+      h+='</div>'});
+  }
+  h+='<p class="small mut">この画面は商談用のデモです。連絡の文面は下書きで、送信まではしません。実際に使うには、データを保存する仕組みとログインが必要です。荷主・電話番号は架空の例です。</p>';
+  el.innerHTML=h;
+  var bd=$('plan-badge');if(bd)bd.textContent=pend?String(pend):'';
+}
+function plnFind(id){return PLN.L.filter(function(c){return c.id===+id})[0]}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pa]');if(!b||!$('plan').contains(b))return;
+  var a=b.getAttribute('data-pa'),i=+b.getAttribute('data-i');
+  if(a==='v-cal'||a==='v-list'||a==='v-chg'){PLN_VIEW=a.slice(2);PLN_NOTE=''}
+  else if(a==='day'){PLN_SEL=b.getAttribute('data-d');PLN_VIEW='cal'}
+  else if(a==='add'){var d=b.getAttribute('data-d')||addDays(7),x={id:nextId(PLN.J),date:d,cust:PLN.C[0].id,route:'草加→（区間を入力）',cargo:'',kg:1000,slot:'終日',st:'仮',veh:0};PLN.J.push(x);plnLog('new',x,'',d);PLN_NOTE='案件を追加しました。区間などを入力してください。「変更と連絡」に記録されています。'}
+  else if(a==='cancel'){var y=PLN.J.filter(function(z){return z.id===i})[0];if(!y)return;if(!confirm('この案件をキャンセルします。「変更と連絡」に記録されます。よろしいですか？'))return;plnLog('cancel',y,'','');PLN.J=PLN.J.filter(function(z){return z.id!==i});PLN_NOTE='キャンセルを記録しました。「変更と連絡」に、影響と連絡の文面が出ています。'}
+  else if(a==='reset'){if(!confirm('入力した内容を消して、サンプルに戻します。よろしいですか？'))return;PLN=plnSample();PLN_NOTE='';PLN_VIEW='cal'}
+  else if(a==='copy'||a==='fax'){var ch=plnFind(i);if(!ch)return;var ct=plnContacts(ch).filter(function(c){return c.k===b.getAttribute('data-k')})[0];if(!ct)return;var txt=plnMsg(ch,ct,ch.forms[ct.k]||ct.def);
+    if(a==='fax'){$('faxprint').innerHTML='<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.8;margin:20mm">'+esc(txt)+'</pre>';document.body.setAttribute('data-pr','fax');window.print();return}
+    var done=function(){b.textContent='コピーしました';setTimeout(function(){b.textContent='文面をコピー'},1500)};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,function(){alert('コピーできませんでした。文面を選んでコピーしてください。')})}else{alert('コピーできませんでした。文面を選んでコピーしてください。')}
+    return}
+  plnSave();renderPlan();
+});
+document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#plan'))return;
+  if(t.hasAttribute('data-pfleet')){PLN.fleet=Math.max(1,Math.min(99,parseInt(t.value,10)||10));plnSave();renderPlan();return}
+  if(t.hasAttribute('data-pc')){var ch=plnFind(t.getAttribute('data-i'));if(!ch)return;var k=t.getAttribute('data-k');if(t.getAttribute('data-pc')==='form')ch.forms[k]=t.value;else ch.sent[k]=t.checked;plnSave();renderPlan();return}
+  var f=t.getAttribute('data-pf');if(!f)return;
+  var id=+t.getAttribute('data-i'),x=PLN.J.filter(function(z){return z.id===id})[0];if(!x)return;
+  var old=x[f],val=t.value;
+  if(f==='kg')val=Math.max(0,parseFloat(val)||0);else if(f==='veh'||f==='cust')val=parseInt(val,10)||0;
+  if(f==='date'&&!val){renderPlan();return}
+  if(String(old)===String(val))return;
+  x[f]=val;
+  var tr=(f==='date'||f==='kg'||f==='slot'||f==='st'||f==='veh')?f:'';
+  if(tr){plnLog(tr,x,old,val);PLN_NOTE='変更を記録しました。「変更と連絡」に、影響と連絡の文面が出ています。'}else PLN_NOTE='';
+  plnSave();renderPlan();
+});
+renderPlan();
+
 /* ===== 運行管理（疑似データのデモ）：時刻を進めて、車の動き・進捗・遅れと再配車案を見せる ===== */
 var OPS={S:null,T:null,play:false,timer:null,delays:{},busy:false};
 function opsSh(i,t){var d=OPS.delays[i];return d&&t>=d.t0?t+d.min:t}
@@ -1246,7 +1428,7 @@ function dropBarOn(){dropBarOff();var b=document.createElement('div');b.id='drop
   document.body.appendChild(b)}
 var dragY=null,dragTimer=null;
 function dragScrollTick(){if(dragY===null)return;var h=window.innerHeight,z=90,dy=dragY<z+110?-Math.ceil((z+110-dragY)/5):(dragY>h-z-60?Math.ceil((dragY-(h-z-60))/5):0);if(dy)window.scrollBy(0,dy)}
-window.addEventListener('afterprint',function(){document.body.removeAttribute('data-pr')});
+window.addEventListener('afterprint',function(){document.body.removeAttribute('data-pr');var fp=document.getElementById('faxprint');if(fp)fp.innerHTML=''});
 document.addEventListener('dragstart',function(e){var tr=e.target.closest&&e.target.closest('tr[data-drag]');if(!tr)return;e.dataTransfer.setData('text/plain',tr.getAttribute('data-drag'));e.dataTransfer.effectAllowed='move';
   dropBarOn();clearInterval(dragTimer);dragTimer=setInterval(dragScrollTick,30)});
 document.addEventListener('dragover',function(e){dragY=e.clientY;var r=e.target.closest&&e.target.closest(DT);if(r){e.preventDefault();r.classList.add('dropping')}});
