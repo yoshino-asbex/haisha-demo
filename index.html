@@ -227,7 +227,7 @@ body{padding-top:0}
   <header class="appbar">
     <div class="appbar-in">
       <h1>自動配車デモ <span id="hsstat"></span></h1>
-      <p class="sub" id="sub">埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。</p>
+      <p class="sub" id="sub">兵庫県多可町のデポ発・広島／岡山方面と愛知方面への中距離配送を、条件を守りながら自動で組むサンプルです（地名・荷主は架空）。</p>
     </div>
     <nav class="apptabs" role="tablist" aria-label="画面の切り替え">
       <button type="button" role="tab" class="apptab" data-tab="dispatch" aria-selected="true">配車</button>
@@ -292,10 +292,10 @@ body{padding-top:0}
   <section class="apppane" id="pane-data" role="tabpanel" hidden>
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
-      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="taka30">多可町（兵庫）30件 / 7台</option><option value="taka45">多可町（兵庫）45件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
+      <select id="sc"><option value="30">30件 / 5台</option><option value="40">40件 / 7台</option><option value="60">60件 / 10台</option><option value="taka30" selected>多可町（兵庫）30件 / 7台</option><option value="taka45">多可町（兵庫）45件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始（全車の既定）</label>
-      <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
+      <select id="st"><option value="420" selected>7:00</option><option value="480">8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
     <div class="field"><label for="md">拘束時間の上限（全車の既定）</label>
       <select id="md"><option value="780" selected>13時間（原則）</option><option value="900">15時間（上限）</option></select></div>
     <button id="regen" type="button">サンプルを入れ替える</button>
@@ -307,8 +307,8 @@ body{padding-top:0}
     <summary><b>自分のデータを取り込む</b> <span class="mut">Excel・CSV・貼り付け・注文書の画像</span></summary>
     <div class="imp-body">
       <div class="row">
-        <div class="field"><label for="dp-name">出発地（デポ）の名前</label><input id="dp-name" type="text" value="草加デポ"></div>
-        <div class="field grow"><label for="dp-addr">出発地の住所</label><input id="dp-addr" type="text" value="埼玉県草加市旭町"></div>
+        <div class="field"><label for="dp-name">出発地（デポ）の名前</label><input id="dp-name" type="text" value="多可デポ"></div>
+        <div class="field grow"><label for="dp-addr">出発地の住所</label><input id="dp-addr" type="text" value="兵庫県多可町中区中村町"></div>
         <div class="field"><label for="n4">4t車の台数</label><input id="n4" type="number" min="0" max="30" placeholder="自動"></div>
         <div class="field"><label for="n2">2t車の台数</label><input id="n2" type="number" min="0" max="30" placeholder="自動"></div>
         <div class="field"><label for="n-c">冷蔵車(4t)の台数</label><input id="n-c" type="number" min="0" max="30" placeholder="自動"></div>
@@ -938,15 +938,15 @@ function isoDay(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getD
 function addDays(n){var d=new Date();d.setDate(d.getDate()+n);return isoDay(d)}
 function ordSample(){
   return {me:'（貴社名）',
-    P:[{id:1,name:'北関東運輸（株）',lic:'関自貨第0000号（架空）',addr:'埼玉県久喜市',veh:'4t×6・2t×3',ins:addDays(240),note:'冷蔵車あり'},
-       {id:2,name:'みどり急送（有）',lic:'関自貨第0001号（架空）',addr:'千葉県柏市',veh:'2t×5',ins:addDays(25),note:'千葉方面に強い'},
-       {id:3,name:'東関東ロジ（株）',lic:'関自貨第0002号（架空）',addr:'茨城県つくば市',veh:'10t×2・4t×4',ins:addDays(-12),note:'冷凍車あり'},
-       {id:4,name:'あおぞら運送',lic:'関自貨第0003号（架空）',addr:'東京都足立区',veh:'軽×8',ins:addDays(400),note:'小口の当日便'}],
-    O:[{id:1,cust:'サンプル食品（株）',kind:'定期',from:addDays(-120),to:addDays(245),route:'草加→都内スーパー各店',cargo:'食品（常温）',price:380000,p1:2,cost1:290000,p2:0},
-       {id:2,cust:'デモ商事（株）',kind:'定期',from:addDays(-60),to:addDays(305),route:'草加→千葉北西部',cargo:'日用品',price:260000,p1:2,cost1:205000,p2:0},
-       {id:3,cust:'テスト物産（株）',kind:'スポット',from:addDays(3),to:addDays(3),route:'草加→つくば',cargo:'冷凍食品',price:95000,p1:3,cost1:72000,p2:4},
-       {id:4,cust:'サンプル食品（株）',kind:'スポット',from:addDays(7),to:addDays(7),route:'草加→川越',cargo:'食品（冷蔵）',price:48000,p1:0,cost1:0,p2:0},
-       {id:5,cust:'デモ商事（株）',kind:'定期',from:addDays(-30),to:addDays(335),route:'草加→埼玉県北部',cargo:'建材',price:310000,p1:1,cost1:245000,p2:0}]};
+    P:[{id:1,name:'山陽運輸（株）',lic:'近自貨第0000号（架空）',addr:'岡山県倉敷市',veh:'4t×6・2t×3',ins:addDays(240),note:'冷蔵車あり'},
+       {id:2,name:'あいち急送（有）',lic:'近自貨第0001号（架空）',addr:'愛知県一宮市',veh:'2t×5',ins:addDays(25),note:'愛知方面に強い'},
+       {id:3,name:'播磨ロジ（株）',lic:'近自貨第0002号（架空）',addr:'兵庫県姫路市',veh:'10t×2・4t×4',ins:addDays(-12),note:'冷凍車あり'},
+       {id:4,name:'あおぞら運送',lic:'近自貨第0003号（架空）',addr:'兵庫県加古川市',veh:'軽×8',ins:addDays(400),note:'小口の当日便（近場）'}],
+    O:[{id:1,cust:'サンプル食品（株）',kind:'定期',from:addDays(-120),to:addDays(245),route:'多可→岡山・倉敷',cargo:'食品（常温）',price:380000,p1:2,cost1:290000,p2:0},
+       {id:2,cust:'デモ商事（株）',kind:'定期',from:addDays(-60),to:addDays(305),route:'多可→広島',cargo:'日用品',price:260000,p1:2,cost1:205000,p2:0},
+       {id:3,cust:'テスト物産（株）',kind:'スポット',from:addDays(3),to:addDays(3),route:'多可→名古屋',cargo:'冷凍食品',price:95000,p1:3,cost1:72000,p2:4},
+       {id:4,cust:'サンプル食品（株）',kind:'スポット',from:addDays(7),to:addDays(7),route:'多可→姫路',cargo:'食品（冷蔵）',price:48000,p1:0,cost1:0,p2:0},
+       {id:5,cust:'デモ商事（株）',kind:'定期',from:addDays(-30),to:addDays(335),route:'多可→京都・草津',cargo:'建材',price:310000,p1:1,cost1:245000,p2:0}]};
 }
 function ordLoad(){
   try{var t=JSON.parse(localStorage.getItem(ORD_KEY));if(t&&t.P&&t.O){ORD=t;return}}catch(e){}
@@ -1037,24 +1037,24 @@ function drvName(v){return v?'ドライバー'+String.fromCharCode(64+v)+'（'+v
 function plnSample(){
   var n=0,J=[];
   function j(d,c,route,cargo,kg,slot,st,veh){J.push({id:++n,date:addDays(d),cust:c,route:route,cargo:cargo,kg:kg,slot:slot,st:st,veh:veh})}
-  j(1,1,'草加→都内スーパー各店','食品（常温）',2400,'終日','確定',1);
-  j(1,2,'草加→千葉北西部','日用品',1800,'午前','確定',2);
-  j(2,1,'草加→川越','食品（冷蔵）',900,'午後','確定',3);
-  j(4,3,'草加→つくば','冷凍食品',1500,'終日','確定',4);
-  j(9,1,'草加→都内スーパー各店（東部）','食品（常温）',2600,'終日','確定',1);
-  j(9,1,'草加→都内スーパー各店（西部）','食品（常温）',2200,'終日','確定',2);
-  j(9,1,'草加→川越','食品（冷蔵）',1500,'終日','仮',0);
-  j(9,2,'草加→千葉北西部','日用品',2000,'終日','確定',3);
-  j(9,2,'草加→千葉東部','日用品',1700,'終日','仮',0);
-  j(9,2,'草加→埼玉県北部','建材',3000,'終日','確定',4);
-  j(9,3,'草加→つくば','冷凍食品',1800,'終日','仮',0);
-  j(9,3,'草加→土浦','冷凍食品',900,'午前','確定',5);
-  j(9,3,'草加→水戸','冷凍食品',1200,'午後','仮',0);
-  j(15,2,'草加→埼玉県北部','建材',2800,'終日','仮',0);
-  j(16,1,'草加→都内スーパー各店','食品（常温）',2400,'終日','仮',0);
-  j(18,3,'草加→つくば','冷凍食品',1500,'終日','仮',0);
-  j(22,1,'草加→川越','食品（冷蔵）',800,'午前','仮',0);
-  j(23,2,'草加→千葉北西部','日用品',1800,'午後','仮',0);
+  j(1,1,'多可→岡山・倉敷','食品（常温）',2400,'終日','確定',1);
+  j(1,2,'多可→広島','日用品',1800,'午前','確定',2);
+  j(2,1,'多可→姫路','食品（冷蔵）',900,'午後','確定',3);
+  j(4,3,'多可→名古屋','冷凍食品',1500,'終日','確定',4);
+  j(9,1,'多可→岡山','食品（常温）',2600,'終日','確定',1);
+  j(9,1,'多可→倉敷・福山','食品（常温）',2200,'終日','確定',2);
+  j(9,1,'多可→姫路','食品（冷蔵）',1500,'終日','仮',0);
+  j(9,2,'多可→広島','日用品',2000,'終日','確定',3);
+  j(9,2,'多可→豊田・岡崎','日用品',1700,'終日','仮',0);
+  j(9,2,'多可→京都・草津','建材',3000,'終日','確定',4);
+  j(9,3,'多可→名古屋','冷凍食品',1800,'終日','仮',0);
+  j(9,3,'多可→豊橋','冷凍食品',900,'午前','確定',5);
+  j(9,3,'多可→四日市','冷凍食品',1200,'午後','仮',0);
+  j(15,2,'多可→京都・草津','建材',2800,'終日','仮',0);
+  j(16,1,'多可→岡山・倉敷','食品（常温）',2400,'終日','仮',0);
+  j(18,3,'多可→名古屋','冷凍食品',1500,'終日','仮',0);
+  j(22,1,'多可→姫路','食品（冷蔵）',800,'午前','仮',0);
+  j(23,2,'多可→広島','日用品',1800,'午後','仮',0);
   return {fleet:10,
     C:[{id:1,n:'サンプル食品（株）',via:'電話',who:'ご担当者様（架空）',tel:'03-0000-0001',fax:'03-0000-1001'},
        {id:2,n:'デモ商事（株）',via:'FAX',who:'ご担当者様（架空）',tel:'03-0000-0002',fax:'03-0000-1002'},
@@ -1154,7 +1154,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   var a=b.getAttribute('data-pa'),i=+b.getAttribute('data-i');
   if(a==='v-cal'||a==='v-list'||a==='v-chg'){PLN_VIEW=a.slice(2);PLN_NOTE=''}
   else if(a==='day'){PLN_SEL=b.getAttribute('data-d');PLN_VIEW='cal'}
-  else if(a==='add'){var d=b.getAttribute('data-d')||addDays(7),x={id:nextId(PLN.J),date:d,cust:PLN.C[0].id,route:'草加→（区間を入力）',cargo:'',kg:1000,slot:'終日',st:'仮',veh:0};PLN.J.push(x);plnLog('new',x,'',d);PLN_NOTE='案件を追加しました。区間などを入力してください。「変更と連絡」に記録されています。'}
+  else if(a==='add'){var d=b.getAttribute('data-d')||addDays(7),x={id:nextId(PLN.J),date:d,cust:PLN.C[0].id,route:'多可→（区間を入力）',cargo:'',kg:1000,slot:'終日',st:'仮',veh:0};PLN.J.push(x);plnLog('new',x,'',d);PLN_NOTE='案件を追加しました。区間などを入力してください。「変更と連絡」に記録されています。'}
   else if(a==='cancel'){var y=PLN.J.filter(function(z){return z.id===i})[0];if(!y)return;if(!confirm('この案件をキャンセルします。「変更と連絡」に記録されます。よろしいですか？'))return;plnLog('cancel',y,'','');PLN.J=PLN.J.filter(function(z){return z.id!==i});PLN_NOTE='キャンセルを記録しました。「変更と連絡」に、影響と連絡の文面が出ています。'}
   else if(a==='reset'){if(!confirm('入力した内容を消して、サンプルに戻します。よろしいですか？'))return;PLN=plnSample();PLN_NOTE='';PLN_VIEW='cal'}
   else if(a==='copy'||a==='fax'){var ch=plnFind(i);if(!ch)return;var ct=plnContacts(ch).filter(function(c){return c.k===b.getAttribute('data-k')})[0];if(!ct)return;var txt=plnMsg(ch,ct,ch.forms[ct.k]||ct.def);
