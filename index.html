@@ -292,7 +292,7 @@ body{padding-top:0}
   <section class="apppane" id="pane-data" role="tabpanel" hidden>
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
-      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
+      <select id="sc"><option value="30">30件 / 5台</option><option value="40" selected>40件 / 7台</option><option value="60">60件 / 10台</option><option value="taka30">多可町（兵庫）30件 / 7台</option><option value="taka45">多可町（兵庫）45件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始（全車の既定）</label>
       <select id="st"><option value="420">7:00</option><option value="480" selected>8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
@@ -410,7 +410,7 @@ var FIXED=3000, WAGE=2200, BANDS=[], MINPEN=10000;
 /* ===== 計算条件（お客様が変更できる設定） ===== */
 var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000,kmCool:8,kmFro:15,mix:1,osrm:0,bm0:420,bm1:540,bmf:100,be0:1020,be1:1140,bef:100,level:0};
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
-function applyCfg(){SPEED=CFG.speed;ROAD=CFG.road;LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
+function applyCfg(){SPEED=CFG.speed*(REGNOW==='taka'?2.3:1);ROAD=CFG.road*(REGNOW==='taka'?.92:1);LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
 function mkVehicle(i,big,temp){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:big?'4t':'2t',temp:temp,cap:big?CFG.cap4:CFG.cap2,kmCost:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big}}
 function loadCfg(){try{var j=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(j)Object.keys(CFG0).forEach(function(k){if(typeof j[k]==='number'&&isFinite(j[k]))CFG[k]=j[k]})}catch(e){}applyCfg()}
@@ -482,9 +482,21 @@ var MAPZ=11,MAPN=256*Math.pow(2,MAPZ),MAPX0=465159.964,MAPY0=205664.230,MAPW=113
 function mx(lon){return (lon+180)/360*MAPN}
 function my(lat){var s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*MAPN}
 var SAMPLE_SUB_NIGHT='埼玉県草加市のデポから、21:00に出発して夜間（翌朝まで）に配送するサンプルです（データは架空）。時間指定は「翌」＝日をまたぐ時刻です。';
+var SAMPLE_SUB_TAKA='兵庫県多可町のデポ発・広島／岡山方面と愛知方面への中距離配送を、条件を守りながら自動で組むサンプルです（地名・荷主は架空）。高速利用を想定し、平均時速と道のり係数を長距離向けに自動で切り替えています。';
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
 var TWSN=[[1260,1500,35],[1320,1560,20],[1380,1620,15],[1500,1740,15],[1260,1740,15]];
-var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10}};
+var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10},'taka30':{n:30,v:7,region:'taka'},'taka45':{n:45,v:10,region:'taka'}};
+/* 兵庫県多可町（中距離）版：広島・岡山方面と、愛知方面が多い運送会社のイメージ（地名と荷主名は架空・位置は実在の市の中心付近） */
+var REGNOW=null;
+var DEPOT_TAKA={name:'多可デポ',lat:35.056,lon:134.931};
+var PLACES_TAKA=[['姫路',34.815,134.686],['加古川',34.757,134.841],['三木',34.797,135.000],['西脇',35.027,134.997],['神戸',34.690,135.195],
+ ['赤穂',34.745,134.390],['岡山',34.655,133.919],['倉敷',34.585,133.772],['総社',34.672,133.745],['津山',35.069,134.004],['福山',34.486,133.363],['尾道',34.409,133.205],['三原',34.398,133.080],['広島',34.397,132.459],
+ ['京都',35.012,135.768],['草津',35.017,136.000],['彦根',35.274,136.259],['大垣',35.360,136.613],['岐阜',35.423,136.761],['一宮',35.304,136.803],['名古屋',35.181,136.906],['春日井',35.248,136.972],['豊田',35.082,137.156],['岡崎',34.954,137.175],['豊橋',34.769,137.392],['四日市',34.965,136.624]];
+var LABELS_TAKA=[['多可町',35.056,134.931],['姫路',34.815,134.686],['神戸',34.690,135.195],['岡山',34.655,133.919],['福山',34.486,133.363],['広島',34.397,132.459],['京都',35.012,135.768],['岐阜',35.423,136.761],['名古屋',35.181,136.906],['豊橋',34.769,137.392]];
+var TWS_TAKA=[[420,1140,55],[600,1140,25],[780,1140,20]];
+var MAPS={tokyo:{img:'basemap.jpg',x0:MAPX0,y0:MAPY0,w:MAPW,h:MAPH},taka:{img:'basemap_taka.jpg',x0:454672,y0:206328,w:8012,h:2932}};
+function mapLabels(X,Y){if(REGNOW!=='taka')return '';return LABELS_TAKA.map(function(L){var p={lat:L[1],lon:L[2]};return '<text x="'+(+X(p)+5)+'" y="'+(+Y(p)-5)+'" font-size="11" font-weight="700" fill="#1f2937" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+L[0]+'</text>'}).join('')}
+
 
 
 /* ===== 温度帯（常温・冷蔵・冷凍） ===== */
@@ -517,21 +529,24 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;
 
 /* ===== シナリオ生成 ===== */
 function makeScenario(seed,key){
-  var r=rng(seed*977+13),cfg=SCEN[key],stops=[{id:0,name:DEPOT.name,lat:DEPOT.lat,lon:DEPOT.lon}],i;
+  var cfg=SCEN[key],taka=cfg.region==='taka',r=rng(seed*977+13);
+  REGNOW=taka?'taka':null;applyCfg();
+  var dp=taka?DEPOT_TAKA:DEPOT,PL=taka?PLACES_TAKA:PLACES,stops=[{id:0,name:dp.name,lat:dp.lat,lon:dp.lon}],i;
   DEPOT=DEFAULT_DEPOT;
   for(i=1;i<=cfg.n;i++){
-    var p=PLACES[(r()*PLACES.length)|0];
+    var p=PL[(r()*PL.length)|0];
     var w=Math.round((60+Math.pow(r(),1.6)*740)/10)*10, svc=autoSvc(w);
-    var TW=cfg.night?TWSN:TWS,q=r()*100,acc=0,tw=TW[0];
+    var TW=cfg.night?TWSN:taka?TWS_TAKA:TWS,q=r()*100,acc=0,tw=TW[0];
     for(var k=0;k<TW.length;k++){acc+=TW[k][2];if(q<acc){tw=TW[k];break}}
     stops.push({id:i,name:p[0]+SUFFIX[(r()*SUFFIX.length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
   }
   var V=[],big=Math.ceil(cfg.v*.6);
   for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big,(cfg.temps||SAMPLE_TEMPS)[i%(cfg.temps||SAMPLE_TEMPS).length]));
-  var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=q<.12?2:q<.30?1:0}});
+  var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=taka?(q<.05?2:q<.14?1:0):(q<.12?2:q<.30?1:0)}});
   return buildScenario(seed,stops,V,'sample');
 }
 function buildScenario(seed,stops,V,source){
+  if(source!=='sample'&&REGNOW){REGNOW=null;applyCfg()}
   var D=stops.map(function(a){return stops.map(function(b){return hav(a,b)})});
   var dids=[];stops.forEach(function(x,i){if(i&&x.depot)dids.push(i)});
   return {seed:seed,stops:stops,vehicles:V,D:D,source:source,locks:{},depotIds:dids,nDel:stops.length-1-dids.length};
@@ -1237,7 +1252,7 @@ function updateOps(){
   // map
   var W=600,V=mapView(),H=Math.round(V.h*W/V.w),k=W/V.w,g='';
   var X=function(p){return ((mx(p.lon)-V.x0)*k).toFixed(1)},Y=function(p){return ((my(p.lat)-V.y0)*k).toFixed(1)};
-  if(V.base)g+='<image href="basemap.jpg" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>';
+  if(V.base)g+='<image href="'+V.img+'" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>'+mapLabels(X,Y);
   else{for(var gx=0;gx<=W;gx+=60)g+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="var(--map-grid)"/>';for(var gy=0;gy<=H;gy+=60)g+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="var(--map-grid)"/>'}
   var lines='',dots='',cars='';
   tr.forEach(function(t){var v=t.v,rt=plans[mode].routes[t.i],x=cur.per[t.i],DP=S.stops[homeOf(v,S)];
@@ -1299,15 +1314,15 @@ window.addEventListener('hashchange',function(){showTab((location.hash||'').slic
 function mapView(){
   var pts=S.stops,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   pts.forEach(function(p){var x=mx(p.lon),y=my(p.lat);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
-  var inside=x0>=MAPX0+10&&x1<=MAPX0+MAPW-10&&y0>=MAPY0+10&&y1<=MAPY0+MAPH-10;
-  if(inside)return {base:true,x0:MAPX0,y0:MAPY0,w:MAPW,h:MAPH};
+  var M=MAPS[REGNOW||'tokyo'],inside=x0>=M.x0+10&&x1<=M.x0+M.w-10&&y0>=M.y0+10&&y1<=M.y0+M.h-10;
+  if(inside)return {base:true,img:M.img,x0:M.x0,y0:M.y0,w:M.w,h:M.h};
   var w=Math.max(x1-x0,60),h=Math.max(y1-y0,60),pw=w*.08,ph=h*.08;
   return {base:false,x0:x0-pw,y0:y0-ph,w:w+2*pw,h:h+2*ph};
 }
 function renderMap(cur){
   var W=600,V=mapView(),H=Math.round(V.h*W/V.w),k=W/V.w,g='';
   var X=function(p){return ((mx(p.lon)-V.x0)*k).toFixed(1)},Y=function(p){return ((my(p.lat)-V.y0)*k).toFixed(1)};
-  if(V.base)g+='<image href="basemap.jpg" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>';
+  if(V.base)g+='<image href="'+V.img+'" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>'+mapLabels(X,Y);
   else{for(var gx=0;gx<=W;gx+=60)g+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="var(--map-grid)"/>';for(var gy=0;gy<=H;gy+=60)g+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="var(--map-grid)"/>'}
   var lines='',dots='';
   S.vehicles.forEach(function(v,i){
@@ -1520,7 +1535,7 @@ $('day-all').addEventListener('click',async function(){
 
 function readOpt(){opt={start:+$('st').value,maxDuty:+$('md').value}}
 function setup(){
-  DAYS=null;curDay=0;readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SCEN[$('sc').value].night?SAMPLE_SUB_NIGHT:SAMPLE_SUB;setSampleMode(true);plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
+  DAYS=null;curDay=0;readOpt();S=makeScenario(+$('seed').value||1,$('sc').value);$('sub').textContent=SCEN[$('sc').value].night?SAMPLE_SUB_NIGHT:SCEN[$('sc').value].region==='taka'?SAMPLE_SUB_TAKA:SAMPLE_SUB;setSampleMode(true);plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;
 }
 async function run(){
   if(solving)return;solving=true;readOpt();var b=$('run');b.disabled=true;
@@ -1533,7 +1548,7 @@ async function run(){
 $('run').addEventListener('click',run);
 function setSampleMode(on){['sc','seed','regen'].forEach(function(id){$(id).disabled=!on});$('back-sample').hidden=on}
 $('regen').addEventListener('click',function(){var s=$('seed');s.value=((+s.value||1)%999)+1;setup();render();run()});
-$('sc').addEventListener('change',function(){var nt=SCEN[$('sc').value].night;if(nt)$('st').value='1260';else if($('st').value==='1260')$('st').value='480';setup();render();run()});
+$('sc').addEventListener('change',function(){var nt=SCEN[$('sc').value].night,tk=SCEN[$('sc').value].region==='taka';if(nt)$('st').value='1260';else if(tk)$('st').value='420';else if($('st').value==='1260'||$('st').value==='420')$('st').value='480';setup();render();run()});
 ['st','md'].forEach(function(id){$(id).addEventListener('change',function(){reapply()})});
 $('back-sample').addEventListener('click',function(){setup();render();run()});
 $('seed').addEventListener('change',function(){setup();render();run()});
