@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 
 export const COOKIE = 'hs_session';
 export const MAX_AGE_SEC = 12 * 60 * 60; // 12 hours
-export const KEYS = ['plan', 'order'];
+export const KEYS = ['plan', 'order', 'dispatch'];
+export const WORKSPACES = ['demo', 'trial'];
 export const MAX_BYTES = 1024 * 1024;
 
 export function db() {
@@ -21,22 +22,23 @@ function sign(payload) {
   return crypto.createHmac('sha256', secret()).update(payload).digest('hex');
 }
 
-export function makeToken() {
-  const exp = String(Date.now() + MAX_AGE_SEC * 1000);
-  return exp + '.' + sign(exp);
+export function makeToken(ws = 'demo') {
+  const w = WORKSPACES.includes(ws) ? ws : 'demo';
+  const body = String(Date.now() + MAX_AGE_SEC * 1000) + '.' + w;
+  return body + '.' + sign(body);
 }
 
+// Returns the workspace name ('demo' | 'trial') for a valid token, otherwise null.
 export function verifyToken(token) {
-  if (!token || typeof token !== 'string') return false;
-  const i = token.indexOf('.');
-  if (i < 1) return false;
-  const exp = token.slice(0, i);
-  const sig = token.slice(i + 1);
-  const want = sign(exp);
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [exp, ws, sig] = parts;
+  if (!WORKSPACES.includes(ws)) return null;
   const a = Buffer.from(sig);
-  const b = Buffer.from(want);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
-  return Number(exp) > Date.now();
+  const b = Buffer.from(sign(exp + '.' + ws));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return Number(exp) > Date.now() ? ws : null;
 }
 
 export function readCookie(req, name) {
@@ -48,8 +50,18 @@ export function readCookie(req, name) {
   return '';
 }
 
-export function isAuthed(req) {
+// Workspace of the logged-in session, or null when not logged in.
+export function sessionWs(req) {
   return verifyToken(readCookie(req, COOKIE));
+}
+
+export function isAuthed(req) {
+  return sessionWs(req) !== null;
+}
+
+// The demo workspace keeps the original keys; other workspaces are prefixed.
+export function dbKey(ws, key) {
+  return ws === 'demo' ? key : ws + ':' + key;
 }
 
 export function setSessionCookie(res, token, maxAge) {

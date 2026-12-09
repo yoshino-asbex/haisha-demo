@@ -1,14 +1,15 @@
-import { db, isAuthed, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
+import { db, dbKey, sessionWs, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
 
-// One JSON document per key ('plan', 'order'), saved with an optimistic version check.
+// One JSON document per key ('plan', 'order', 'dispatch'), saved with an optimistic version check.
 export default async function handler(req, res) {
-  if (!isAuthed(req)) return sendJson(res, 401, { error: 'login required' });
+  const ws = sessionWs(req);
+  if (!ws) return sendJson(res, 401, { error: 'login required' });
   try {
     const sql = db();
     if (req.method === 'GET') {
       const key = String(req.query?.key || '');
       if (!KEYS.includes(key)) return sendJson(res, 400, { error: 'unknown key' });
-      const rows = await sql`SELECT data, version FROM app_state WHERE key = ${key}`;
+      const rows = await sql`SELECT data, version FROM app_state WHERE key = ${dbKey(ws, key)}`;
       if (!rows.length) return sendJson(res, 200, { data: null, version: 0 });
       return sendJson(res, 200, { data: rows[0].data, version: rows[0].version });
     }
@@ -22,17 +23,18 @@ export default async function handler(req, res) {
       if (base < 0) return sendJson(res, 400, { error: 'version required' });
       const data = body.data;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return sendJson(res, 400, { error: 'invalid data' });
+      const k = dbKey(ws, key);
       const text = JSON.stringify(data);
       if (Buffer.byteLength(text) > MAX_BYTES) return sendJson(res, 413, { error: 'too large' });
       const rows = await sql`
         INSERT INTO app_state (key, data, version, updated_at)
-        VALUES (${key}, ${text}::jsonb, 1, now())
+        VALUES (${k}, ${text}::jsonb, 1, now())
         ON CONFLICT (key) DO UPDATE
           SET data = EXCLUDED.data, version = app_state.version + 1, updated_at = now()
           WHERE app_state.version = ${base}
         RETURNING version`;
       if (!rows.length) return sendJson(res, 409, { error: 'conflict' });
-      await recordHistory(sql, key, rows[0].version, text);
+      await recordHistory(sql, k, rows[0].version, text);
       return sendJson(res, 200, { version: rows[0].version });
     }
     return sendJson(res, 405, { error: 'method not allowed' });

@@ -108,13 +108,14 @@ svg.map{display:block;width:100%;height:auto;background:var(--map-bg);border-rad
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
 .badge{font-size:11px;border-radius:4px;padding:1px 6px;font-weight:700}
 .badge.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.badge.warn{background:color-mix(in srgb,#7b6bd6 18%,transparent);color:#7b6bd6}
 .badge.ng{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .vmeta{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--muted);margin:3px 0 6px}
 .vmeta b{color:var(--ink);font-family:var(--f-num);font-weight:500}
 .tl{position:relative;height:16px;background:var(--soft);border-radius:4px;overflow:hidden}
 .tl i{position:absolute;top:0;bottom:0;display:block}
 .tl .lim{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--bad);z-index:2}
-.seg-load{background:var(--seg-load)} .seg-svc{background:var(--seg-svc)} .seg-brk{background:var(--seg-brk)}
+.seg-load{background:var(--seg-load)} .seg-svc{background:var(--seg-svc)} .seg-brk{background:var(--seg-brk)} .seg-rest{background:#7b6bd6}
 .seg-wait{background:repeating-linear-gradient(45deg,var(--seg-wait) 0 3px,transparent 3px 6px)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--muted);margin:2px 0 8px}
 .legend i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:4px;vertical-align:baseline}
@@ -207,6 +208,19 @@ body{padding-top:0}
 @media(max-width:640px){#plan .pcal{gap:3px}#plan .pcell{min-height:64px;padding:4px;font-size:12px}}
 @media print{body[data-pr=fax] .wrap,body[data-pr=fax] .apppane{display:none!important}body[data-pr=fax] #faxprint{display:block!important;color:#000;background:#fff}#plan .noprint{display:none!important}}
 
+#drv{position:fixed;inset:0;z-index:9000;background:var(--bg,#fff);color:var(--ink,#111);overflow:auto;display:none;padding:12px 14px 40px;font-size:17px}
+#drv.on{display:block}
+#drv .dh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:19px}#drv .dh button{margin-left:auto}
+#drv .dsel{margin:8px 0}#drv .dsel select{width:100%;font-size:17px;padding:8px}
+#drv .dc{border:1px solid var(--line,#ccc);border-radius:10px;padding:12px;margin:10px 0}
+#drv .dsys{background:var(--soft,#f3f4f6);font-size:15px}
+#drv .dlate{border-color:#c0392b}
+#drv .dt{font-size:15px;margin:4px 0 8px}#drv .dn1{display:inline-block;min-width:1.4em;text-align:center;background:var(--accent,#2563eb);color:var(--accent-ink,#fff);border-radius:99px}
+#drv .dck{width:22px;height:22px;vertical-align:middle}
+#drv .dmap,.lnkbtn{display:inline-block;padding:9px 14px;border:1px solid var(--line,#bbb);border-radius:8px;background:var(--soft,#f3f4f6);color:var(--ink,#111);text-decoration:none;font-size:15px}
+#drv .dact{display:flex;gap:10px;margin:14px 0}#drv .dact button{padding:10px 14px;font-size:15px}
+#drv .dn{padding:20px 0}
+.lnkbtn{padding:5px 10px;font-size:13px;margin-left:4px}
 #hs-login{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px}
 #hs-login.on{display:flex}
 #hs-login .box{background:#fff;border-radius:12px;padding:22px 22px 18px;width:100%;max-width:340px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
@@ -214,6 +228,7 @@ body{padding-top:0}
 #hs-login p{margin:0 0 12px;font-size:13px;color:#555}
 #hs-login input{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px}
 #hs-login button{margin-top:10px;width:100%;padding:10px;font-size:15px;font-weight:700}
+#hs-login .wsl{display:block;font-size:13px;margin:0 0 6px}#hs-login .wsl input{width:auto;padding:0;margin-right:6px}
 #hs-login .err{color:#b91c1c;font-size:13px;min-height:18px;margin-top:6px}
 #hs-hist{position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px}
 #hs-hist.on{display:flex}
@@ -229,7 +244,8 @@ body{padding-top:0}
 <body>
 <div id="faxprint"></div>
 <div id="hs-hist"><div class="box"><h2>保存の履歴</h2><p>保存のたびに記録されます（新しい順・各30件まで表示）。「戻す」で、その時点の内容に戻せます。</p><div id="hs-hist-list" class="small">読み込み中…</div><button type="button" id="hs-hist-close">閉じる</button></div></div>
-<div id="hs-login"><form class="box" id="hs-form"><h2>ログイン</h2><p>入力した内容を保存するため、合言葉を入れてください。</p><input type="password" id="hs-pass" autocomplete="current-password" placeholder="合言葉"><div class="err" id="hs-err"></div><button type="submit">ログイン</button></form></div>
+<div id="drv"></div>
+<div id="hs-login"><form class="box" id="hs-form"><h2>ログイン</h2><p>入力した内容を保存するため、合言葉を入れてください。</p><input type="text" name="username" autocomplete="username" value="haisha-demo" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><label class="wsl"><input type="radio" name="hs-ws" value="demo" checked> デモ用のデータ</label><label class="wsl"><input type="radio" name="hs-ws" value="trial"> お試し用のデータ（デモと別に保存）</label><input type="password" id="hs-pass" name="password" autocomplete="current-password" placeholder="合言葉"><div class="err" id="hs-err"></div><button type="submit">ログイン</button></form></div>
   <header class="appbar">
     <div class="appbar-in">
       <h1>自動配車デモ <span id="hsstat"></span></h1>
@@ -418,7 +434,7 @@ var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,br
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
 function applyCfg(){SPEED=CFG.speed*(REGNOW==='taka'?2.3:1);ROAD=CFG.road*(REGNOW==='taka'?.92:1);LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
-function mkVehicle(i,big,temp,spec){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:spec?spec.cls:big?'4t':'2t',temp:temp,cap:spec?spec.cap:big?CFG.cap4:CFG.cap2,kmCost:spec?spec.km:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big,spec:spec||null}}
+function mkVehicle(i,big,temp,spec){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:spec?spec.cls:big?'4t':'2t',temp:temp,cap:spec?spec.cap:big?CFG.cap4:CFG.cap2,kmCost:spec?spec.km:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big,spec:spec||null,nights:spec&&spec.nights?1:null}}
 function loadCfg(){try{var j=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(j)Object.keys(CFG0).forEach(function(k){if(typeof j[k]==='number'&&isFinite(j[k]))CFG[k]=j[k]})}catch(e){}applyCfg()}
 loadCfg();
 var NGTXT='',NGPAIRS=[],NG_KEY='haisha-ng-v1';
@@ -500,6 +516,7 @@ var PLACES_TAKA=[['姫路',34.815,134.686],['加古川',34.757,134.841],['三木
  ['京都',35.012,135.768],['草津',35.017,136.000],['彦根',35.274,136.259],['大垣',35.360,136.613],['岐阜',35.423,136.761],['一宮',35.304,136.803],['名古屋',35.181,136.906],['春日井',35.248,136.972],['豊田',35.082,137.156],['岡崎',34.954,137.175],['豊橋',34.769,137.392],['四日市',34.965,136.624]];
 var LABELS_TAKA=[['多可町',35.056,134.931],['姫路',34.815,134.686],['神戸',34.690,135.195],['岡山',34.655,133.919],['福山',34.486,133.363],['広島',34.397,132.459],['京都',35.012,135.768],['岐阜',35.423,136.761],['名古屋',35.181,136.906],['豊橋',34.769,137.392]];
 var FLEET_TAKA=[{cls:'大型ユニック',cap:10000,km:68,crane:1,big:1},{cls:'大型平ボディ',cap:10000,km:65,big:1},{cls:'中型ユニック',cap:3800,km:46,crane:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'大型平ボディ',cap:10000,km:65,big:1},{cls:'中型ユニック',cap:3800,km:46,crane:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'大型ユニック',cap:10000,km:68,crane:1,big:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'中型ユニック',cap:3800,km:46,crane:1}];
+FLEET_TAKA.forEach(function(f){f.nights=1});
 var SUFFIX_TAKA=['建材店','鉄工所','工場','資材センター','建設現場','プラント','倉庫','商事','設備工事店','機械メーカー'];
 var TWS_TAKA=[[420,1140,55],[600,1140,25],[780,1140,20]];
 var MAPS={tokyo:{img:'basemap.jpg',x0:MAPX0,y0:MAPY0,w:MAPW,h:MAPH},taka:{img:'basemap_taka.jpg',x0:454672,y0:206328,w:8012,h:2932}};
@@ -518,6 +535,7 @@ function vnum(x){return x!=null&&isFinite(x)}
 function homeOf(v,S){return v.depotOrd!=null&&S.depotIds&&S.depotIds[v.depotOrd]!=null?S.depotIds[v.depotOrd]:0}
 function normRoute(a){var o=[];a.forEach(function(x){if(x===0&&(!o.length||o[o.length-1]===0))return;o.push(x)});while(o.length&&o[o.length-1]===0)o.pop();return o}
 function nStop(rt){var n=0;rt.forEach(function(x){if(x!==0)n++});return n}
+var NIGHT_REST=480,NIGHT_COST=8000;
 function driveLimit(v){return v.maxDrive!=null?v.maxDrive:MAX_DRIVE}
 function dutyLimit(v){return v.maxDuty!=null?v.maxDuty:opt.maxDuty}
 function restTxt(x){if(REGNOW!=='taka')return '';var rn=x.finish+660,late=rn>opt.start+1440;return '<span class="'+(late?'bad':'mut')+'">休息11時間後 <b>'+hm(rn)+'</b>'+(late?'（翌日の始業に間に合いません）':'')+'</span>'}
@@ -565,7 +583,7 @@ function buildScenario(seed,stops,V,source){
 /* ===== 1台分の運行シミュレーション ===== */
 function travelMin(km,t){var f=1;for(var i=0;i<BANDS.length;i++)if(t>=BANDS[i][0]&&t<BANDS[i][1]){f=BANDS[i][2];break}return km*60/(SPEED*f)}
 function simulate(route,veh,S,opt,withEv){
-  var D=S.D,st=S.stops,home=homeOf(veh,S),t0=(veh.start!=null?veh.start:opt.start),t=t0,pos=home,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0,tempN=0,volL=0,mixN=0;
+  var D=S.D,st=S.stops,home=homeOf(veh,S),t0=(veh.start!=null?veh.start:opt.start),t=t0,pos=home,cont=0,drive=0,dist=0,load=0,wait=0,svc=0,brk=0,lunch=false,lateN=0,tempN=0,volL=0,mixN=0,slept=false,off=0,duty1=0,drive1=0,restAt=0,wakeAt=0;
   var contMax=vnum(veh.contMax)?veh.contMax:CONT_MAX,contBrk=vnum(veh.contBrk)?veh.contBrk:BREAK_MIN;
   var ev=withEv?[]:null,rows=withEv?[]:null;
   function add(type,a,b,x){if(ev&&b>a)ev.push({type:type,a:a,b:b})}
@@ -575,7 +593,9 @@ function simulate(route,veh,S,opt,withEv){
   function go(to){
     var km=D[pos][to];
     var lm=(veh.lunchMin!=null?veh.lunchMin:LUNCH_MIN);
-    var lf=(veh.lunchFrom!=null?veh.lunchFrom:LUNCH_FROM),lunchAt=lf>=t0?lf:t0+240;
+    if(veh.nights>=1&&!slept){var m0=travelMin(km,t);if((t-t0)+m0>dutyLimit(veh)||drive+m0>driveLimit(veh)){
+      var wk=Math.max(t+NIGHT_REST,t0+1440);add('rest',t,wk);duty1=t-t0;drive1=drive;restAt=t;wakeAt=wk;t=wk;slept=true;off=1440;lunch=false;cont=0}}
+    var lf=(veh.lunchFrom!=null?veh.lunchFrom:LUNCH_FROM),lunchAt=(lf>=t0?lf:t0+240)+off;
     if(!lunch&&lm>0&&t>=lunchAt){add('brk',t,t+lm);t+=lm;brk+=lm;lunch=true;cont=0}
     var m=travelMin(km,t);
     if(cont+m>contMax){add('brk',t,t+contBrk);t+=contBrk;brk+=contBrk;cont=0;m=travelMin(km,t)}
@@ -590,7 +610,7 @@ function simulate(route,veh,S,opt,withEv){
       continue;
     }
     var s=st[route[i]];go(s.id);var arrive=t;load+=s.w;tl+=s.w;tv+=s.vol||0;volL+=s.vol||0;nStops++;var tbad=!compat(veh,s);if(tbad)tempN++;
-    var w0=s.tw0,w1=s.tw1;if(s.tw2a!=null&&s.tw2b!=null&&t>w1+.5){w0=s.tw2a;w1=s.tw2b}
+    var w0=s.tw0+off,w1=s.tw1+off;if(s.tw2a!=null&&s.tw2b!=null&&t>w1+.5){w0=s.tw2a+off;w1=s.tw2b+off}
     if(t<w0){add('wait',t,w0);wait+=w0-t;t=w0}
     var late=arrive>w1+.5;if(late)lateN++;
     add('svc',t,t+s.svc);t+=s.svc;svc+=s.svc;
@@ -601,13 +621,15 @@ function simulate(route,veh,S,opt,withEv){
   var volOver=vnum(veh.capVol)&&maxTv>veh.capVol+.001;
   var tripsOver=trips>(vnum(veh.trips)?veh.trips:1);
   var capMax=vnum(veh.maxLoad)?veh.cap*veh.maxLoad/100:veh.cap;
-  var duty=t-t0,over=maxTl>capMax+.01,dutyOver=duty>dutyLimit(veh)+.01,driveOver=drive>driveLimit(veh)+.01;
+  var duty=slept?duty1+(t-wakeAt):t-t0,over=maxTl>capMax+.01,
+    dutyOver=slept?(duty1>dutyLimit(veh)+.01||t-wakeAt>dutyLimit(veh)+.01):duty>dutyLimit(veh)+.01,
+    driveOver=slept?(drive1>driveLimit(veh)+.01||drive-drive1>driveLimit(veh)+.01):drive>driveLimit(veh)+.01;
   var distOver=vnum(veh.maxDist)&&dist>veh.maxDist+.01,stopsOver=vnum(veh.maxStops)&&nStops>veh.maxStops;
   var minBad=(vnum(veh.minDist)&&dist<veh.minDist-.01?1:0)+(vnum(veh.minStops)&&nStops<veh.minStops?1:0)+(vnum(veh.minLoad)&&load/trips<veh.cap*veh.minLoad/100-.01?1:0);
   var feasible=!unusable&&!volOver&&!tripsOver&&mixN===0&&!over&&!dutyOver&&!driveOver&&!distOver&&!stopsOver&&lateN===0&&tempN===0;
-  var cost=veh.kmCost*dist+WAGE*duty/60+FIXED;
+  var cost=veh.kmCost*dist+WAGE*duty/60+FIXED+(slept?NIGHT_COST:0);
   return {used:true,unusable:unusable,start:t0,tempN:tempN,dist:dist,drive:drive,duty:duty,finish:t,load:load,lateN:lateN,over:over,dutyOver:dutyOver,driveOver:driveOver,distOver:distOver,stopsOver:stopsOver,volOver:volOver,tripsOver:tripsOver,trips:trips,nStops:nStops,mixN:mixN,volL:volL,minBad:minBad,feasible:feasible,
-    cost:cost,obj:cost+minBad*MINPEN+CFG.level*(duty/60)*(duty/60),ev:ev||[],rows:rows||[],wait:wait,svc:svc,brk:brk,depart:depart};
+    cost:cost,obj:cost+minBad*MINPEN+CFG.level*(duty/60)*(duty/60),ev:ev||[],rows:rows||[],wait:wait,svc:svc,brk:brk,depart:depart,slept:slept,restAt:restAt,wakeAt:wakeAt};
 }
 
 /* ===== 配送できなかった理由 ===== */
@@ -1068,7 +1090,7 @@ function plnSample(){
   j(22,1,'多可→姫路','合板・建材',800,'午前','仮',0,14);
   j(23,2,'多可→広島','機械・設備',1800,'午後','仮',0,15);
   return {fleet:10,
-    C:[{id:1,n:'サンプル鉄工（株）',via:'電話',who:'ご担当者様（架空）',tel:'0795-00-0001',fax:'0795-00-1001'},
+    C:[{id:1,n:'サンプル鉄工（株）',via:'電話',who:'ご担当者様（架空）',tel:'0795-00-0001',fax:'0795-00-1001',mail:'sample@example.com'},
        {id:2,n:'デモ商事（株）',via:'FAX',who:'ご担当者様（架空）',tel:'0795-00-0002',fax:'0795-00-1002'},
        {id:3,n:'テスト物産（株）',via:'電話',who:'ご担当者様（架空）',tel:'0795-00-0003',fax:'0795-00-1003'}],
     J:J,L:[]};
@@ -1087,7 +1109,7 @@ function plnHoldBox(){
   return h+'</tbody></table></div>'+(hs.length>6?'<div class="small mut">ほか '+(hs.length-6)+'件の仮押さえは、「案件の一覧」にあります。</div>':'')+'</div>';
 }
 var PL_XY={};PLACES_TAKA.forEach(function(q){PL_XY[q[0]]=q});
-function plnToDispatch(date,all){
+function plnToDispatch(date,all,quiet){
   var jobs=PLN.J.filter(function(x){return x.date===date&&(all||x.st==='確定')});
   if(!jobs.length){PLN_NOTE=mdw(date)+'に、'+(all?'':'確定した')+'案件がありません。';return}
   REGNOW='taka';applyCfg();
@@ -1104,9 +1126,9 @@ function plnToDispatch(date,all){
   });
   if(stops.length<2){PLN_NOTE='区間の行き先が地図にありません（例：多可→岡山・倉敷）。区間を「多可→（地名）」の形で入力してください。';return}
   $('st').value='420';readOpt();DAYS=null;curDay=0;
-  S=buildScenario(1,stops,V,'plan');plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';setSampleMode(false);
+  S=buildScenario(1,stops,V,'plan');DP.src={date:date,all:!!all};plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';setSampleMode(false);
   $('sub').textContent='先の受注から作成：'+mdw(date)+'の'+(all?'確定・仮押さえ':'確定')+'の案件 '+jobs.length+'件（配送先 '+(stops.length-1)+'か所）・車両 '+nv+'台'+(skip.length?'　※地図にない行き先は除きました：'+skip.join('、'):'')+'。担当車両が決まっている案件は、その車両に固定しています。';
-  showTab('dispatch');render();run();window.scrollTo({top:0,behavior:'smooth'});
+  if(quiet){render();return true}showTab('dispatch');render();run();window.scrollTo({top:0,behavior:'smooth'});
 }
 function plnLoad(){try{var t=JSON.parse(localStorage.getItem(PLN_KEY));if(t&&t.J&&t.C&&t.L){PLN=t;return}}catch(e){}PLN=plnSample()}
 function plnSave(){try{localStorage.setItem(PLN_KEY,JSON.stringify(PLN))}catch(e){}}
@@ -1121,7 +1143,7 @@ function plnFT(ch){var t=ch.type;
   return t==='date'?mdw(ch.from)+' → '+mdw(ch.to):t==='kg'?ch.from+'kg → '+ch.to+'kg':t==='slot'?ch.from+' → '+ch.to:t==='st'?(ch.from==='確定'?'確定':'仮押さえ')+' → '+(ch.to==='確定'?'確定':'仮押さえ'):t==='veh'?vehName(ch.from)+' → '+vehName(ch.to):t==='cancel'?'キャンセル':'新規：'+mdw(ch.j.date)+'　'+ch.j.slot+'　'+ch.j.kg+'kg'}
 function plnContacts(ch){
   var j=ch.j,c=pCust(j.cust),r=[],dv={};
-  if(ch.type!=='veh')r.push({k:'cust',who:'荷主　'+c.n,forms:['電話','FAX'],def:c.via,kind:'cust'});
+  if(ch.type!=='veh')r.push({k:'cust',who:'荷主　'+c.n,forms:['電話','FAX','メール'],def:c.via,kind:'cust'});
   if(ch.type==='veh'){if(ch.from)dv[ch.from]='out';if(ch.to)dv[ch.to]='in'}else if(j.veh)dv[j.veh]='chg';
   Object.keys(dv).forEach(function(v){r.push({k:'drv'+v,who:'ドライバー　'+drvName(+v),forms:['電話','メッセージ'],def:'電話',kind:'drv',v:+v,role:dv[v]})});
   return r;
@@ -1130,6 +1152,7 @@ function plnMsg(ch,ct,form){
   var j=ch.j,c=pCust(j.cust),me=(typeof ORD!=='undefined'&&ORD&&ORD.me)||'（貴社名）',today=isoDay(new Date());
   var base='案件：'+j.route+'（'+j.cargo+'）\n対象日：'+mdw(ch.type==='date'?ch.to:j.date)+'　'+j.slot+'　'+j.kg+'kg';
   if(ct.kind==='cust'){
+    if(form==='メール')return '件名：'+plnTitle(ch)+'のご連絡（'+me+'）\n\n'+c.n+'　'+(c.who||'')+'様\n\n平素よりお世話になっております。'+me+'です。\n下記の件につきまして、ご連絡いたします。\n\n'+base+'\n【内容】'+plnFT(ch)+'\n\n内容をご確認のうえ、ご返信をお願いいたします。\n以上';
     if(form==='FAX')return 'FAX送付状（'+plnTitle(ch)+'のご連絡）\n\n'+c.n+'　御中\nFAX：'+c.fax+'\n送信日：'+today+'\n差出人：'+me+'\n\n平素よりお世話になっております。\n下記の件につきまして、ご連絡いたします。\n\n'+base+'\n【内容】'+plnFT(ch)+'\n\n内容をご確認のうえ、お手数ですが、ご返信（FAXまたはお電話）をお願いいたします。\n以上';
     return '【電話メモ】'+c.n+'　'+c.who+'　TEL '+c.tel+'\n\n要件：'+plnTitle(ch)+'のご連絡\n'+base+'\n内容：'+plnFT(ch)+'\n\n話すこと\n1. 名乗り、「'+plnTitle(ch)+'」の件であることを伝える\n2. 変更前→変更後を伝える（'+plnFT(ch)+'）\n3. 先方の都合（時間帯・受け入れ・荷姿）を確認する\n4. 復唱して終える。内容をメモし、必要ならFAXで書面も送る'+(ch.type==='kg'?'\n5. 数量が増えるときは、積めるか（車両）を確認してから返事をする':'')+(ch.type==='cancel'?'\n5. キャンセルの理由と、代わりの日程の予定を聞く':'')+(ch.type==='st'&&ch.to==='確定'?'\n5. 確定後の変更はお受けできる範囲を伝える':'');
   }
@@ -1182,19 +1205,35 @@ function renderPlan(){
     h+='</div><h3 style="margin-top:12px">'+mdw(PLN_SEL)+'の案件　<span class="small mut">'+plnUnits(PLN_SEL).u+'／'+PLN.fleet+'台分</span></h3>'+plnTable(dl)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+PLN_SEL+'">この日に案件を追加</button> <button type="button" data-pa="todisp" data-m="fix" data-d="'+PLN_SEL+'">この日の確定分で配車を組む</button> <button type="button" data-pa="todisp" data-m="all" data-d="'+PLN_SEL+'">仮押さえも含めて配車を組む</button></p>';
   }else if(PLN_VIEW==='list'){
     var all=PLN.J.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:slotU(b.slot)-slotU(a.slot)});
-    h+=plnTable(all)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+addDays(14)+'">案件を追加</button></p><p class="small mut">日付・数量・時間帯・状態・担当車両を変えると、「変更と連絡」に記録され、影響と連絡の文面が出ます。</p>';
+    h+=plnTable(all)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+addDays(14)+'">案件を追加</button></p>'+plnCusBox()+'<p class="small mut">日付・数量・時間帯・状態・担当車両を変えると、「変更と連絡」に記録され、影響と連絡の文面が出ます。</p>';
   }else{
     if(!PLN.L.length)h+='<p class="small mut">まだ変更はありません。「カレンダー」か「案件の一覧」で、日付や数量などを変えてみてください。</p>';
     PLN.L.forEach(function(ch){
       var imp=plnImpact(ch),cts=plnContacts(ch);
       h+='<div class="doc"><h3>'+plnTitle(ch)+'　'+esc(pCust(ch.j.cust).n)+'　<span class="mut small">'+esc(ch.j.route)+'（'+esc(ch.j.cargo)+'）</span></h3><div class="small mut">記録：'+esc(ch.at)+'</div><div style="margin:4px 0"><b>内容：</b>'+esc(plnFT(ch))+'</div><div><b>影響</b><ul class="imp">'+imp.map(function(m){return '<li class="'+m.c+'">'+esc(m.t)+'</li>'}).join('')+'</ul></div>';
       cts.forEach(function(ct){var f=ch.forms[ct.k]||ct.def,txt=plnMsg(ch,ct,f);
-        h+='<div class="ct"><div class="hd"><b>'+esc(ct.who)+'</b><label class="small">手段 <select data-pc="form" data-i="'+ch.id+'" data-k="'+ct.k+'">'+ct.forms.map(function(x){return '<option'+(x===f?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label><button type="button" data-pa="copy" data-i="'+ch.id+'" data-k="'+ct.k+'">文面をコピー</button>'+(ct.kind==='cust'&&f==='FAX'?'<button type="button" data-pa="fax" data-i="'+ch.id+'" data-k="'+ct.k+'">FAXを印刷</button>':'')+'<label class="small"><input type="checkbox" data-pc="sent" data-i="'+ch.id+'" data-k="'+ct.k+'"'+(ch.sent[ct.k]?' checked':'')+'> 連絡済み</label></div><textarea readonly aria-label="連絡の文面">'+esc(txt)+'</textarea></div>'});
+        h+='<div class="ct"><div class="hd"><b>'+esc(ct.who)+'</b><label class="small">手段 <select data-pc="form" data-i="'+ch.id+'" data-k="'+ct.k+'">'+ct.forms.map(function(x){return '<option'+(x===f?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label><button type="button" data-pa="copy" data-i="'+ch.id+'" data-k="'+ct.k+'">文面をコピー</button>'+(ct.kind==='cust'&&f==='FAX'?'<button type="button" data-pa="fax" data-i="'+ch.id+'" data-k="'+ct.k+'">FAXを印刷</button>':'')+plnLinks(ch,ct,f,txt)+'<label class="small"><input type="checkbox" data-pc="sent" data-i="'+ch.id+'" data-k="'+ct.k+'"'+(ch.sent[ct.k]?' checked':'')+'> 連絡済み</label></div><textarea readonly aria-label="連絡の文面">'+esc(txt)+'</textarea></div>'});
       h+='</div>'});
   }
   h+='<p class="small mut">この画面は商談用のデモです。連絡の文面は下書きで、送信まではしません。「配車を組む」を押すと、その日の案件が配車タブに渡ります。荷主・電話番号は架空の例です。</p>';
   el.innerHTML=h;
   var bd=$('plan-badge');if(bd)bd.textContent=pend?String(pend):'';
+}
+function plnLinks(ch,ct,f,txt){
+  var c=pCust(ch.j.cust),o='';
+  if(ct.kind==='cust'){
+    if(f==='電話'&&c.tel)o='<a class="lnkbtn" href="tel:'+esc(String(c.tel).replace(/[^0-9+]/g,''))+'">電話をかける</a>';
+    else if(f==='メール'){var ln=txt.split('\n'),sub=ln[0].replace(/^件名：/,''),body=ln.slice(2).join('\n');
+      o=c.mail?'<a class="lnkbtn" href="mailto:'+esc(c.mail)+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body)+'">メールを作る</a>':'<span class="small mut">（荷主の一覧にメールアドレスを入れると、メールを作れます）</span>'}
+  }else if(f==='メッセージ')o='<a class="lnkbtn" href="sms:?&body='+encodeURIComponent(txt)+'">SMSで作る</a>';
+  return o;
+}
+function plnCusBox(){
+  var h='<div class="doc noprint"><h3>荷主の一覧　<span class="small mut">連絡の文面とメール・電話の宛先に使います</span></h3><div style="overflow:auto"><table><thead><tr><th>荷主名</th><th>連絡手段</th><th>ご担当者</th><th>電話</th><th>FAX</th><th>メール</th></tr></thead><tbody>';
+  PLN.C.forEach(function(c){
+    var f=function(k){return '<input type="text" data-pcus="'+k+'" data-i="'+c.id+'" value="'+esc(c[k]||'')+'" aria-label="'+k+'">'};
+    h+='<tr><td>'+f('n')+'</td><td><select data-pcus="via" data-i="'+c.id+'" aria-label="連絡手段"><option'+(c.via==='電話'?' selected':'')+'>電話</option><option'+(c.via==='FAX'?' selected':'')+'>FAX</option><option'+(c.via==='メール'?' selected':'')+'>メール</option></select></td><td>'+f('who')+'</td><td>'+f('tel')+'</td><td>'+f('fax')+'</td><td>'+f('mail')+'</td></tr>'});
+  return h+'</tbody></table></div><p><button type="button" data-pa="add-cus">荷主を追加</button></p></div>';
 }
 function plnFind(id){return PLN.L.filter(function(c){return c.id===+id})[0]}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pa]');if(!b||!$('plan').contains(b))return;
@@ -1202,6 +1241,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   if(a==='v-cal'||a==='v-list'||a==='v-chg'){PLN_VIEW=a.slice(2);PLN_NOTE=''}
   else if(a==='day'){PLN_SEL=b.getAttribute('data-d');PLN_VIEW='cal'}
   else if(a==='add'){var d=b.getAttribute('data-d')||addDays(7),x={id:nextId(PLN.J),date:d,cust:PLN.C[0].id,route:'多可→（区間を入力）',cargo:'',kg:1000,slot:'終日',st:'仮',veh:0,until:shiftIso(d,-3)<addDays(0)?addDays(0):shiftIso(d,-3)};PLN.J.push(x);plnLog('new',x,'',d);PLN_NOTE='案件を追加しました。区間などを入力してください。「変更と連絡」に記録されています。'}
+  else if(a==='add-cus'){PLN.C.push({id:nextId(PLN.C),n:'新しい荷主',via:'電話',who:'',tel:'',fax:'',mail:''})}
   else if(a==='todisp'){plnToDispatch(b.getAttribute('data-d'),b.getAttribute('data-m')==='all');if(PLN_NOTE){plnSave();renderPlan()}return}
   else if(a==='confirm'){var cx=PLN.J.filter(function(z){return z.id===i})[0];if(!cx)return;cx.st='確定';plnLog('st',cx,'仮','確定');PLN_NOTE='確定にしました。「変更と連絡」に、荷主とドライバーへの連絡の文面が出ています。'}
   else if(a==='cancel'||a==='release'){var y=PLN.J.filter(function(z){return z.id===i})[0];if(!y)return;if(!confirm((a==='release'?'この仮押さえを解放します（案件はキャンセル扱い）。':'この案件をキャンセルします。「変更と連絡」に記録されます。よろしいですか？')))return;plnLog('cancel',y,'','');PLN.J=PLN.J.filter(function(z){return z.id!==i});PLN_NOTE='キャンセルを記録しました。「変更と連絡」に、影響と連絡の文面が出ています。'}
@@ -1214,6 +1254,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   plnSave();renderPlan();
 });
 document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#plan'))return;
+  if(t.hasAttribute('data-pcus')){var cc=PLN.C.filter(function(c){return c.id===+t.getAttribute('data-i')})[0];if(cc){cc[t.getAttribute('data-pcus')]=t.value;plnSave();renderPlan()}return}
   if(t.hasAttribute('data-pfleet')){PLN.fleet=Math.max(1,Math.min(99,parseInt(t.value,10)||10));plnSave();renderPlan();return}
   if(t.hasAttribute('data-pc')){var ch=plnFind(t.getAttribute('data-i'));if(!ch)return;var k=t.getAttribute('data-k');if(t.getAttribute('data-pc')==='form')ch.forms[k]=t.value;else ch.sent[k]=t.checked;plnSave();renderPlan();return}
   var f=t.getAttribute('data-pf');if(!f)return;
@@ -1408,6 +1449,7 @@ function renderVeh(cur){
       if(x.dutyOver)fl+='<span class="badge ng">拘束超過 +'+dur(x.duty-dutyLimit(v))+'</span>';
       if(x.driveOver)fl+='<span class="badge ng">運転超過 +'+dur(x.drive-driveLimit(v))+'</span>';
       if(!fl)fl='<span class="badge ok">条件OK</span>';
+      if(x.slept)fl+='<span class="badge warn">泊まり運行（'+hm(x.restAt)+'から宿泊）</span>';
     }
     var segs='';
     x.ev.forEach(function(e){var cls=e.type==='drive'?'':'seg-'+e.type,bg=e.type==='drive'?'background:'+v.color+';':'';
@@ -1434,7 +1476,7 @@ function renderDetail(cur){
   var v=S.vehicles[sel],x=cur.per[sel],rt=P.routes[sel],vopts=function(cur2){return S.vehicles.map(function(w,i){return (w.usable===false&&i!==cur2)?'':'<option value="'+i+'"'+(i===cur2?' selected':'')+'>'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')};
   var aopts=function(s){return '<option value="">指定なし</option>'+S.vehicles.map(function(w,i){return '<option value="'+i+'"'+(s.allow&&s.allow.length===1&&s.allow[0]===i?' selected':'')+'>'+w.name+'のみ</option>'}).join('')};
   var allowTxt=function(s){return s.allow&&s.allow.length>1?'<span class="mut small">'+s.allow.map(function(i){return S.vehicles[i]?S.vehicles[i].name:''}).join('・')+'</span>':'<select data-act="allow" data-id="'+s.id+'" aria-label="配送先の指定車両">'+aopts(s)+'</select>'};
-  var h=un+'<h2>'+v.name+'（'+vtag(v)+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます（行を上の車両の一覧へドラッグして移すこともできます）'+(auto?'<span class="noprint">／「固定」にした配送先は再計算しても担当が変わりません</span>':'')+'</small></h2>'+
+  var h=un+'<h2>'+v.name+'（'+vtag(v)+'・'+v.driver+'）運行指示書<small>順番・担当車両は手で変更できます（行を上の車両の一覧へドラッグして移すこともできます）'+(auto?'<span class="noprint">／「固定」にした配送先は再計算しても担当が変わりません</span>':'')+'</small></h2>'+'<p class="noprint"><button type="button" data-drv-open="'+sel+'">スマホ用の画面を開く（ドライバーに見せる）</button></p>'+(x&&x.slept?'<div class="note">泊まり運行：'+hm(x.restAt)+'から宿泊（'+hm(x.wakeAt)+'に出発）。宿泊費 '+NIGHT_COST.toLocaleString()+'円を費用に含めています（仮の金額）。到着時刻の「翌」は2日目です。</div>':'')+
     '<div class="tblwrap"><table><thead><tr><th>順</th><th>届け先</th><th class="r">到着</th><th class="r">出発</th><th class="r">荷量</th><th>温度帯</th><th>時間指定</th><th>指定車両</th><th>順番</th><th>担当</th>'+(auto?'<th>固定</th>':'')+'</tr></thead><tbody>';
   var cols=10+(auto?1:0);
   if(!rt.length)h+='<tr><td colspan="'+cols+'" class="mut">'+(v.usable===false?'この車両は使用しない設定です':'この車両は使用しません')+'</td></tr>';
@@ -1455,12 +1497,12 @@ function renderDetail(cur){
   h+=limitEditor(v);
   $('detail').innerHTML=h;
 }
-var LIMF=[['trips','回転数（空欄は1回）'],['maxDist','最大走行距離(km)'],['minDist','最小走行距離(km)'],['maxStops','最大件数'],['minStops','最小件数'],['maxLoad','最大積載率(%)'],['minLoad','最小積載率(%)'],['contMax','連続運転の上限(時間)',60],['contBrk','連続運転後の休憩(分)']];
+var LIMF=[['trips','回転数（空欄は1回）'],['maxDist','最大走行距離(km)'],['minDist','最小走行距離(km)'],['maxStops','最大件数'],['minStops','最小件数'],['maxLoad','最大積載率(%)'],['minLoad','最小積載率(%)'],['contMax','連続運転の上限(時間)',60],['contBrk','連続運転後の休憩(分)'],['nights','泊まり運行（1=1泊まで可）']];
 
 /* ===== 手動調整 ===== */
 function clonePlan(p){return {routes:p.routes.map(function(r){return r.slice()}),un:p.un.slice()}}
 function cheapestPos(rt,id,v){var best=0,bc=Infinity;for(var p=0;p<=rt.length;p++){var n=rt.slice();n.splice(p,0,id);var c=simulate(n,S.vehicles[v],S,opt).obj;if(c<bc){bc=c;best=p}}return best}
-function edit(fn){var p=clonePlan(plans[mode]);fn(p);p.routes=p.routes.map(normRoute);plans[mode]=p;if(mode==='auto')edited=true;render()}
+function edit(fn){var p=clonePlan(plans[mode]);fn(p);p.routes=p.routes.map(normRoute);plans[mode]=p;if(mode==='auto')edited=true;render();dpSave()}
 
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;var a=el.getAttribute('data-act');
@@ -1589,10 +1631,11 @@ function setup(){
 async function run(){
   if(solving)return;solving=true;readOpt();var b=$('run');b.disabled=true;
   if(CFG.osrm){b.textContent='道路距離を取得中…';await ensureRoad(S,function(p){b.textContent='道路距離を取得中… '+Math.round(p*100)+'%'})}
-  plans.man=manualPlan(S,opt);
+  var S0=S;plans.man=manualPlan(S,opt);
   var res=await solveParallel(S,opt,function(p){b.textContent='計算中… '+Math.round(p*100)+'%'},plans.auto);
+  if(S!==S0){b.disabled=false;b.textContent='自動配車を実行';solving=false;return}
   plans.auto=res;edited=false;mode='auto';if(DAYS)DAYS[curDay].solved=true;b.disabled=false;b.textContent='自動配車を実行';solving=false;
-  var best=0,bn=-1;res.routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();
+  var best=0,bn=-1;res.routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();dpSave();
 }
 $('run').addEventListener('click',run);
 function setSampleMode(on){['sc','seed','regen'].forEach(function(id){$(id).disabled=!on});$('back-sample').hidden=on}
@@ -1606,13 +1649,76 @@ $('tab-man').addEventListener('click',function(){mode='man';render()});
 fillCfg();$('cfg-apply').addEventListener('click',reapply);$('cfg-reset').addEventListener('click',function(){CFG=Object.assign({},CFG0);fillCfg();reapply()});
 setup();mode='man';render();run();
 
+
+/* ===== 配車結果の保存・ドライバー向け画面 ===== */
+function dpRec(){
+  if(!S||DAYS||(S.source!=='sample'&&S.source!=='plan'))return null;
+  if(S.source==='plan'&&!DP.src)return null;
+  var r={v:1,kind:S.source,at:new Date().toISOString(),sc:$('sc').value,seed:+$('seed').value||1,st:+$('st').value,md:+$('md').value,mode:mode,edited:edited,
+    nv:S.vehicles.length,ns:S.stops.length,auto:plans.auto,man:plans.man,locks:S.locks||{},usable:S.vehicles.map(function(v){return v.usable===false?0:1}),nights:S.vehicles.map(function(v){return v.nights||0})};
+  if(S.source==='plan'){r.date=DP.src.date;r.all=DP.src.all}
+  return r;
+}
+function dpSave(){if(HS.on&&DP.ready)hsQueue('dispatch')}
+function dpOk(pl,nv,ns){return pl&&pl.routes&&pl.routes.length===nv&&pl.un&&pl.routes.every(function(rt){return rt.every(function(id){return id>=0&&id<ns})})}
+function dpRestore(rec){
+  if(!rec||rec.v!==1)return;
+  try{
+    $('st').value=String(rec.st);$('md').value=String(rec.md);
+    if(rec.kind==='sample'){$('sc').value=rec.sc;$('seed').value=rec.seed;setup()}
+    else if(rec.kind==='plan'&&PLN){if(!plnToDispatch(rec.date,rec.all,true)){return}}
+    else return;
+    if(S.vehicles.length!==rec.nv||S.stops.length!==rec.ns||!dpOk(rec.auto,rec.nv,rec.ns)||!dpOk(rec.man,rec.nv,rec.ns)){render();run();return}
+    S.vehicles.forEach(function(v,i){if(rec.usable&&rec.usable[i]===0)v.usable=false;if(rec.nights)v.nights=rec.nights[i]||null});
+    S.locks=rec.locks||{};plans.auto=rec.auto;plans.man=rec.man;edited=!!rec.edited;mode=rec.mode==='man'?'man':'auto';
+    var best=0,bn=-1;plans[mode].routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();
+  }catch(e){console.error('dispatch restore',e)}
+}
+function dpHash(){var m=/driver=(\d+)/.exec(location.hash);if(m&&S&&S.vehicles[+m[1]-1])drvOpen(+m[1]-1)}
+function drvText(vi){
+  var cur=evalPlan(plans[mode]),x=cur.per[vi],v=S.vehicles[vi],rt=plans[mode].routes[vi],L=[];
+  L.push(v.name+'（'+vtag(v)+'）'+v.driver+(DP.src?'　'+mdw(DP.src.date):'')+'の運行');
+  if(!x.used)return L.join('\n')+'\nこの日は運行なし';
+  L.push(S.stops[homeOf(v,S)].name+' '+hm(x.depart)+' 出発');
+  var n=0;rt.forEach(function(id,k){var r=x.rows[k];if(id===0){L.push('（デポに戻って再積込）');return}n++;var s=S.stops[id];L.push(n+'. '+hm(r.arrive)+' '+s.name+'　'+s.w+'kg'+(s.tw0>0||s.tw1<1440?'（'+twLabel(s)+'）':''))});
+  if(x.slept)L.push('※ '+hm(x.restAt)+'から宿泊、'+hm(x.wakeAt)+'に出発');
+  L.push('帰着予定 '+hm(x.finish));return L.join('\n');
+}
+function drvOpen(vi){
+  var o=$('drv');if(!o||!S||!S.vehicles[vi])return;
+  var cur=evalPlan(plans[mode]),x=cur.per[vi],v=S.vehicles[vi],rt=plans[mode].routes[vi],h='';
+  h+='<div class="dh"><b>'+esc(v.name)+'　'+esc(v.driver)+'</b><span class="small">'+esc(vtag(v))+(DP.src?'　'+esc(mdw(DP.src.date)):'')+'</span><button type="button" data-drv-close>閉じる</button></div>';
+  h+='<div class="dsel"><select id="drv-sel" aria-label="車両">'+S.vehicles.map(function(w,i){return '<option value="'+i+'"'+(i===vi?' selected':'')+'>'+esc(w.name+'（'+w.driver+'）')+'</option>'}).join('')+'</select></div>';
+  if(!x.used){h+='<p class="dn">この日の運行はありません。</p>'}
+  else{
+    h+='<div class="dc dsys">'+esc(S.stops[homeOf(v,S)].name)+'　<b>'+hm(x.depart)+'</b> 出発（積込済み）</div>';
+    var n=0;rt.forEach(function(id,k){var r=x.rows[k];
+      if(id===0){h+='<div class="dc dsys">デポに戻って再積込（'+hm(r.arrive)+'着）</div>';return}
+      n++;var s=S.stops[id];
+      h+='<div class="dc'+(r.late?' dlate':'')+'"><label><input type="checkbox" class="dck"> <span class="dn1">'+n+'</span> <b>'+esc(s.name)+'</b></label><div class="dt">'+hm(r.arrive)+' 着予定'+(r.late?'（時間指定に遅れます）':'')+'　'+s.w+'kg'+((s.tw0>0||s.tw1<1440)?'　指定 '+esc(twLabel(s)):'')+'</div>'+
+        '<a class="dmap" href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lon+'" target="_blank" rel="noopener">地図で開く</a></div>';
+      if(x.slept&&k<rt.length-1){var nx=x.rows[k+1];if(nx&&r.dep<=x.restAt&&nx.arrive>=x.wakeAt)h+='<div class="dc dsys">宿泊（'+hm(x.restAt)+'〜'+hm(x.wakeAt)+'）</div>'}
+    });
+    h+='<div class="dc dsys">帰着予定 <b>'+hm(x.finish)+'</b>　走行 '+x.dist.toFixed(0)+'km</div>';
+  }
+  h+='<div class="dact"><button type="button" data-drv-copy="'+vi+'">文面をコピー</button> <a class="lnkbtn" href="sms:?&body='+encodeURIComponent(drvText(vi))+'">SMSで送る</a></div><p class="small mut">ドライバー本人のスマホで見るときは、この画面のURL（最後が #driver='+(vi+1)+'）をひらいて合言葉を入れます。</p>';
+  o.innerHTML=h;o.className='on';
+}
+document.addEventListener('click',function(ev){
+  var t=ev.target&&ev.target.closest?ev.target.closest('[data-drv-open],[data-drv-close],[data-drv-copy]'):null;if(!t)return;
+  if(t.hasAttribute('data-drv-open'))drvOpen(+t.getAttribute('data-drv-open'));
+  else if(t.hasAttribute('data-drv-close'))$('drv').className='';
+  else{var tx=drvText(+t.getAttribute('data-drv-copy'));if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tx).then(function(){t.textContent='コピーしました';setTimeout(function(){t.textContent='文面をコピー'},1500)},function(){alert('コピーできませんでした。')});else alert(tx)}
+});
+document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='drv-sel')drvOpen(+ev.target.value)});
+
 function hsWhere(){return (typeof HS!=='undefined'&&HS&&HS.on)?'入力した内容はサーバーに保存されます（合言葉でログインした人だけが見られます）。':'入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。'}
 /* ===== サーバー保存（Vercel + Neon）。/api が無い環境（GitHub Pages等）ではこれまで通りブラウザ内保存 ===== */
-var HS={on:false,ver:{plan:0,order:0},timers:{},busy:{},dirty:{}};
-function hsStat(msg,login){var e=$('hsstat');if(!e)return;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-hist-open">履歴</button> <button type="button" id="hs-bk">バックアップ保存</button> <label class="small" style="cursor:pointer;text-decoration:underline">復元<input type="file" id="hs-rs" accept=".json" hidden></label> <button type="button" id="hs-out">ログアウト</button>':'')):''}
+var HS={on:false,ws:'demo',ver:{plan:0,order:0,dispatch:0},timers:{},busy:{},dirty:{}};var DP={ready:false,src:null,quiet:false};
+function hsStat(msg,login){var e=$('hsstat');if(!e)return;if(msg&&HS.ws==='trial'&&msg.charAt(0)!=='<')msg='【お試し用データ】'+msg;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-hist-open">履歴</button> <button type="button" id="hs-bk">バックアップ保存</button> <label class="small" style="cursor:pointer;text-decoration:underline">復元<input type="file" id="hs-rs" accept=".json" hidden></label> <button type="button" id="hs-out">ログアウト</button>':'')):''}
 function hsApi(path,opt){opt=opt||{};opt.credentials='same-origin';return fetch(path,opt)}
-function hsApply(key,data){if(key==='plan'){PLN=data;renderPlan()}else{ORD=data;renderOrder()}}
-function hsCur(key){return key==='plan'?PLN:ORD}
+function hsApply(key,data){if(key==='plan'){PLN=data;renderPlan()}else if(key==='dispatch'){dpRestore(data)}else{ORD=data;renderOrder()}}
+function hsCur(key){return key==='plan'?PLN:key==='dispatch'?dpRec():ORD}
 function hsPull(key){
   return hsApi('/api/state?key='+key).then(function(r){
     if(r.status===401){hsShowLogin();throw new Error('auth')}
@@ -1621,6 +1727,7 @@ function hsPull(key){
   }).then(function(j){
     HS.ver[key]=j.version||0;
     if(j.data){hsApply(key,j.data)}
+    else if(key==='dispatch'){return}
     else{var cur=hsCur(key);if(!cur){key==='plan'?plnLoad():ordLoad();cur=hsCur(key)}return hsPush(key)}
   })
 }
@@ -1630,7 +1737,7 @@ function hsPush(key){
   HS.busy[key]=true;hsStat('保存中…',true);
   return hsApi('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key,version:HS.ver[key],data:cur})}).then(function(r){
     if(r.status===401){hsShowLogin();throw new Error('auth')}
-    if(r.status===409){return hsPull(key).then(function(){hsStat('他の画面で更新されていたため、最新の内容を読み込みました',true)}).then(function(){throw new Error('conflict')})}
+    if(r.status===409){if(key==='dispatch'){return hsApi('/api/state?key=dispatch').then(function(q){return q.json()}).then(function(j){HS.ver.dispatch=j.version||0;HS.dirty.dispatch=true;throw new Error('conflict')})}return hsPull(key).then(function(){hsStat('他の画面で更新されていたため、最新の内容を読み込みました',true)}).then(function(){throw new Error('conflict')})}
     if(!r.ok)throw new Error('http '+r.status);
     return r.json()
   }).then(function(j){HS.ver[key]=j.version;hsStat('保存済み',true)}).catch(function(e){if(e.message!=='conflict'&&e.message!=='auth')hsStat('保存できませんでした（通信を確認）',true)}).then(function(){
@@ -1645,24 +1752,24 @@ function hsStart(){
   ordSave=function(){o1();hsQueue('order')};
   plnSave=function(){p1();hsQueue('plan')};
   hsStat('読み込み中…',true);
-  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();hsStat('保存済み（このデータはサーバーに保存されます）',true)}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
+  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
 }
 var hsHooked=false;
 function hsInit(){
   hsApi('/api/me').then(function(r){
     if(r.status===404||r.status===405){if(/github\.io$/.test(location.host))hsStat('このページの入力は保存されません。保存できる版は <a href="https://haisha-demo-two.vercel.app/">こちら</a>（合言葉が必要です）',false);return}
     if(r.status===401){hsShowLogin();return}
-    if(r.ok&&!hsHooked){hsHooked=true;hsStart()}
+    if(r.ok){return r.json().then(function(j){HS.ws=j.ws||'demo';if(!hsHooked){hsHooked=true;hsStart()}})}
   }).catch(function(){})
 }
 $('hs-form').addEventListener('submit',function(ev){
   ev.preventDefault();$('hs-err').textContent='';
-  hsApi('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:$('hs-pass').value})}).then(function(r){
-    if(r.ok){$('hs-pass').value='';$('hs-login').className='';if(!hsHooked){hsHooked=true;hsStart()}else{hsStart2()}}
+  hsApi('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:$('hs-pass').value,ws:(document.querySelector('input[name=hs-ws]:checked')||{}).value||'demo'})}).then(function(r){
+    if(r.ok){return r.json().then(function(j){HS.ws=j.ws||'demo';$('hs-pass').value='';$('hs-login').className='';if(!hsHooked){hsHooked=true;hsStart()}else{hsStart2()}})}
     else $('hs-err').textContent=r.status===401?'合言葉が違います':'ログインできませんでした'
   }).catch(function(){$('hs-err').textContent='通信できませんでした'})
 });
-function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();hsStat('保存済み',true)}).catch(function(){})}
+function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);dpHash()}).catch(function(){})}
 document.addEventListener('click',function(ev){
   var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){location.reload()})}
 });
