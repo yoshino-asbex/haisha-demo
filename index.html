@@ -292,7 +292,7 @@ body{padding-top:0}
   <section class="apppane" id="pane-data" role="tabpanel" hidden>
   <div class="controls">
     <div class="field"><label for="sc">サンプルの規模</label>
-      <select id="sc"><option value="30">30件 / 5台</option><option value="40">40件 / 7台</option><option value="60">60件 / 10台</option><option value="taka30" selected>多可町（兵庫）30件 / 7台</option><option value="taka45">多可町（兵庫）45件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
+      <select id="sc"><option value="30">30件 / 5台</option><option value="40">40件 / 7台</option><option value="60">60件 / 10台</option><option value="taka24" selected>多可町（兵庫）24件 / 7台</option><option value="taka36">多可町（兵庫）36件 / 10台</option><option value="200">大規模 200件 / 30台</option><option value="night">夜間 30件 / 7台（21:00出発）</option></select></div>
     <div class="field"><label for="seed">サンプルのデータ番号</label><input id="seed" type="number" value="7" min="1" max="999"></div>
     <div class="field"><label for="st">運行開始（全車の既定）</label>
       <select id="st"><option value="420" selected>7:00</option><option value="480">8:00</option><option value="540">9:00</option><option value="1080">18:00（夜間）</option><option value="1260">21:00（夜間）</option></select></div>
@@ -412,7 +412,7 @@ var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,br
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
 function applyCfg(){SPEED=CFG.speed*(REGNOW==='taka'?2.3:1);ROAD=CFG.road*(REGNOW==='taka'?.92:1);LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
-function mkVehicle(i,big,temp){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:big?'4t':'2t',temp:temp,cap:big?CFG.cap4:CFG.cap2,kmCost:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big}}
+function mkVehicle(i,big,temp,spec){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:spec?spec.cls:big?'4t':'2t',temp:temp,cap:spec?spec.cap:big?CFG.cap4:CFG.cap2,kmCost:spec?spec.km:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big,spec:spec||null}}
 function loadCfg(){try{var j=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(j)Object.keys(CFG0).forEach(function(k){if(typeof j[k]==='number'&&isFinite(j[k]))CFG[k]=j[k]})}catch(e){}applyCfg()}
 loadCfg();
 var NGTXT='',NGPAIRS=[],NG_KEY='haisha-ng-v1';
@@ -468,7 +468,7 @@ function reapply(){
   var m=document.getElementById('cfg-msg');m.textContent=bad.length?'範囲外の項目は元の値のままにしました。':'';m.className='small'+(bad.length?' err':' okk');
   if(S.source==='sample'){setup();render();run();return}
   allScenarios().forEach(function(sc){sc.stops.forEach(function(s){if(s.svcAuto)s.svc=autoSvc(s.w)})});
-  var lk=S.locks||{};S.vehicles.forEach(function(v){if(v.auto){v.cap=v.big?CFG.cap4:CFG.cap2;v.kmCost=(v.big?CFG.km4:CFG.km2)+tempCost(v.temp)}});
+  var lk=S.locks||{};S.vehicles.forEach(function(v){if(v.auto&&!v.spec){v.cap=v.big?CFG.cap4:CFG.cap2;v.kmCost=(v.big?CFG.km4:CFG.km2)+tempCost(v.temp)}});
   readOpt();rebuildAll(lk);render();run();
 }
 
@@ -485,7 +485,7 @@ var SAMPLE_SUB_NIGHT='埼玉県草加市のデポから、21:00に出発して�
 var SAMPLE_SUB_TAKA='兵庫県多可町のデポ発・広島／岡山方面と愛知方面への中距離配送を、条件を守りながら自動で組むサンプルです（地名・荷主は架空）。高速利用を想定し、平均時速と道のり係数を長距離向けに自動で切り替えています。';
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
 var TWSN=[[1260,1500,35],[1320,1560,20],[1380,1620,15],[1500,1740,15],[1260,1740,15]];
-var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10},'taka30':{n:30,v:7,region:'taka'},'taka45':{n:45,v:10,region:'taka'}};
+var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10},'taka24':{n:24,v:7,region:'taka'},'taka36':{n:36,v:10,region:'taka'}};
 /* 兵庫県多可町（中距離）版：広島・岡山方面と、愛知方面が多い運送会社のイメージ（地名と荷主名は架空・位置は実在の市の中心付近） */
 var REGNOW=null;
 var DEPOT_TAKA={name:'多可デポ',lat:35.056,lon:134.931};
@@ -493,6 +493,8 @@ var PLACES_TAKA=[['姫路',34.815,134.686],['加古川',34.757,134.841],['三木
  ['赤穂',34.745,134.390],['岡山',34.655,133.919],['倉敷',34.585,133.772],['総社',34.672,133.745],['津山',35.069,134.004],['福山',34.486,133.363],['尾道',34.409,133.205],['三原',34.398,133.080],['広島',34.397,132.459],
  ['京都',35.012,135.768],['草津',35.017,136.000],['彦根',35.274,136.259],['大垣',35.360,136.613],['岐阜',35.423,136.761],['一宮',35.304,136.803],['名古屋',35.181,136.906],['春日井',35.248,136.972],['豊田',35.082,137.156],['岡崎',34.954,137.175],['豊橋',34.769,137.392],['四日市',34.965,136.624]];
 var LABELS_TAKA=[['多可町',35.056,134.931],['姫路',34.815,134.686],['神戸',34.690,135.195],['岡山',34.655,133.919],['福山',34.486,133.363],['広島',34.397,132.459],['京都',35.012,135.768],['岐阜',35.423,136.761],['名古屋',35.181,136.906],['豊橋',34.769,137.392]];
+var FLEET_TAKA=[{cls:'大型ユニック',cap:10000,km:68,crane:1,big:1},{cls:'大型平ボディ',cap:10000,km:65,big:1},{cls:'中型ユニック',cap:3800,km:46,crane:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'大型平ボディ',cap:10000,km:65,big:1},{cls:'中型ユニック',cap:3800,km:46,crane:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'大型ユニック',cap:10000,km:68,crane:1,big:1},{cls:'中型平ボディ',cap:4000,km:42},{cls:'中型ユニック',cap:3800,km:46,crane:1}];
+var SUFFIX_TAKA=['建材店','鉄工所','工場','資材センター','建設現場','プラント','倉庫','商事','設備工事店','機械メーカー'];
 var TWS_TAKA=[[420,1140,55],[600,1140,25],[780,1140,20]];
 var MAPS={tokyo:{img:'basemap.jpg',x0:MAPX0,y0:MAPY0,w:MAPW,h:MAPH},taka:{img:'basemap_taka.jpg',x0:454672,y0:206328,w:8012,h:2932}};
 function mapLabels(X,Y){if(REGNOW!=='taka')return '';return LABELS_TAKA.map(function(L){var p={lat:L[1],lon:L[2]};return '<text x="'+(+X(p)+5)+'" y="'+(+Y(p)-5)+'" font-size="11" font-weight="700" fill="#1f2937" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+L[0]+'</text>'}).join('')}
@@ -501,7 +503,7 @@ function mapLabels(X,Y){if(REGNOW!=='taka')return '';return LABELS_TAKA.map(func
 
 /* ===== 温度帯（常温・冷蔵・冷凍） ===== */
 var TEMP=['常温','冷蔵','冷凍'];
-var CUSTS=['サンプル食品（株）','デモ商事（株）','テスト物産（株）'];
+var CUSTS=['サンプル鉄工（株）','デモ商事（株）','テスト物産（株）'];
 function tempCost(t){return t===2?CFG.kmFro:t===1?CFG.kmCool:0}
 function tempOk(veh,s){var st=s.temp||0,vt=veh.temp||0;return CFG.mix?vt>=st:vt===st}
 function allowOk(veh,s){return (!s.allow||s.allow.indexOf(veh.idx)>=0)&&(!veh.areas||!veh.areas.length||!s.area||veh.areas.indexOf(s.area)>=0)}
@@ -535,14 +537,15 @@ function makeScenario(seed,key){
   DEPOT=DEFAULT_DEPOT;
   for(i=1;i<=cfg.n;i++){
     var p=PL[(r()*PL.length)|0];
-    var w=Math.round((60+Math.pow(r(),1.6)*740)/10)*10, svc=autoSvc(w);
+    var w=taka?Math.round((200+Math.pow(r(),1.5)*1800)/100)*100:Math.round((60+Math.pow(r(),1.6)*740)/10)*10, svc=autoSvc(w);
     var TW=cfg.night?TWSN:taka?TWS_TAKA:TWS,q=r()*100,acc=0,tw=TW[0];
     for(var k=0;k<TW.length;k++){acc+=TW[k][2];if(q<acc){tw=TW[k];break}}
-    stops.push({id:i,name:p[0]+SUFFIX[(r()*SUFFIX.length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
+    stops.push({id:i,name:p[0]+(taka?SUFFIX_TAKA:SUFFIX)[(r()*(taka?SUFFIX_TAKA:SUFFIX).length)|0],area:p[0],lat:p[1]+(r()-.5)*.03,lon:p[2]+(r()-.5)*.04,w:w,svc:svc,svcAuto:true,tw0:tw[0],tw1:tw[1]});
   }
   var V=[],big=Math.ceil(cfg.v*.6);
-  for(i=0;i<cfg.v;i++)V.push(mkVehicle(i,i<big,(cfg.temps||SAMPLE_TEMPS)[i%(cfg.temps||SAMPLE_TEMPS).length]));
-  var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=taka?(q<.05?2:q<.14?1:0):(q<.12?2:q<.30?1:0)}});
+  for(i=0;i<cfg.v;i++)V.push(taka?mkVehicle(i,!!FLEET_TAKA[i].big,0,FLEET_TAKA[i]):mkVehicle(i,i<big,(cfg.temps||SAMPLE_TEMPS)[i%(cfg.temps||SAMPLE_TEMPS).length]));
+  var rt=rng(seed*13+1);stops.forEach(function(s,k){if(k){var q=rt();s.temp=taka?0:(q<.12?2:q<.30?1:0)}});
+  if(taka){var cr=[];V.forEach(function(v,k){if(v.spec&&v.spec.crane)cr.push(k)});var rc=rng(seed*31+7);stops.forEach(function(s,k){if(k&&rc()<.25&&cr.length)s.allow=cr.slice()})}
   return buildScenario(seed,stops,V,'sample');
 }
 function buildScenario(seed,stops,V,source){
@@ -938,15 +941,15 @@ function isoDay(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getD
 function addDays(n){var d=new Date();d.setDate(d.getDate()+n);return isoDay(d)}
 function ordSample(){
   return {me:'（貴社名）',
-    P:[{id:1,name:'山陽運輸（株）',lic:'近自貨第0000号（架空）',addr:'岡山県倉敷市',veh:'4t×6・2t×3',ins:addDays(240),note:'冷蔵車あり'},
-       {id:2,name:'あいち急送（有）',lic:'近自貨第0001号（架空）',addr:'愛知県一宮市',veh:'2t×5',ins:addDays(25),note:'愛知方面に強い'},
-       {id:3,name:'播磨ロジ（株）',lic:'近自貨第0002号（架空）',addr:'兵庫県姫路市',veh:'10t×2・4t×4',ins:addDays(-12),note:'冷凍車あり'},
-       {id:4,name:'あおぞら運送',lic:'近自貨第0003号（架空）',addr:'兵庫県加古川市',veh:'軽×8',ins:addDays(400),note:'小口の当日便（近場）'}],
-    O:[{id:1,cust:'サンプル食品（株）',kind:'定期',from:addDays(-120),to:addDays(245),route:'多可→岡山・倉敷',cargo:'食品（常温）',price:380000,p1:2,cost1:290000,p2:0},
-       {id:2,cust:'デモ商事（株）',kind:'定期',from:addDays(-60),to:addDays(305),route:'多可→広島',cargo:'日用品',price:260000,p1:2,cost1:205000,p2:0},
-       {id:3,cust:'テスト物産（株）',kind:'スポット',from:addDays(3),to:addDays(3),route:'多可→名古屋',cargo:'冷凍食品',price:95000,p1:3,cost1:72000,p2:4},
-       {id:4,cust:'サンプル食品（株）',kind:'スポット',from:addDays(7),to:addDays(7),route:'多可→姫路',cargo:'食品（冷蔵）',price:48000,p1:0,cost1:0,p2:0},
-       {id:5,cust:'デモ商事（株）',kind:'定期',from:addDays(-30),to:addDays(335),route:'多可→京都・草津',cargo:'建材',price:310000,p1:1,cost1:245000,p2:0}]};
+    P:[{id:1,name:'山陽運輸（株）',lic:'近自貨第0000号（架空）',addr:'岡山県倉敷市',veh:'大型平×3・中型ユニック×2',ins:addDays(240),note:'ユニック車あり'},
+       {id:2,name:'あいち急送（有）',lic:'近自貨第0001号（架空）',addr:'愛知県一宮市',veh:'中型平×4',ins:addDays(25),note:'愛知方面に強い'},
+       {id:3,name:'播磨ロジ（株）',lic:'近自貨第0002号（架空）',addr:'兵庫県姫路市',veh:'大型ユニック×2・中型×3',ins:addDays(-12),note:'大型の平車あり'},
+       {id:4,name:'あおぞら運送',lic:'近自貨第0003号（架空）',addr:'兵庫県加古川市',veh:'中型ユニック×3',ins:addDays(400),note:'近場の小口・当日便'}],
+    O:[{id:1,cust:'サンプル鉄工（株）',kind:'定期',from:addDays(-120),to:addDays(245),route:'多可→岡山・倉敷',cargo:'鋼材',price:380000,p1:2,cost1:290000,p2:0},
+       {id:2,cust:'デモ商事（株）',kind:'定期',from:addDays(-60),to:addDays(305),route:'多可→広島',cargo:'機械・設備',price:260000,p1:2,cost1:205000,p2:0},
+       {id:3,cust:'テスト物産（株）',kind:'スポット',from:addDays(3),to:addDays(3),route:'多可→名古屋',cargo:'コンクリート製品',price:95000,p1:3,cost1:72000,p2:4},
+       {id:4,cust:'サンプル鉄工（株）',kind:'スポット',from:addDays(7),to:addDays(7),route:'多可→姫路',cargo:'合板・建材',price:48000,p1:0,cost1:0,p2:0},
+       {id:5,cust:'デモ商事（株）',kind:'定期',from:addDays(-30),to:addDays(335),route:'多可→京都・草津',cargo:'足場材',price:310000,p1:1,cost1:245000,p2:0}]};
 }
 function ordLoad(){
   try{var t=JSON.parse(localStorage.getItem(ORD_KEY));if(t&&t.P&&t.O){ORD=t;return}}catch(e){}
@@ -1037,28 +1040,28 @@ function drvName(v){return v?'ドライバー'+String.fromCharCode(64+v)+'（'+v
 function plnSample(){
   var n=0,J=[];
   function j(d,c,route,cargo,kg,slot,st,veh){J.push({id:++n,date:addDays(d),cust:c,route:route,cargo:cargo,kg:kg,slot:slot,st:st,veh:veh})}
-  j(1,1,'多可→岡山・倉敷','食品（常温）',2400,'終日','確定',1);
-  j(1,2,'多可→広島','日用品',1800,'午前','確定',2);
-  j(2,1,'多可→姫路','食品（冷蔵）',900,'午後','確定',3);
-  j(4,3,'多可→名古屋','冷凍食品',1500,'終日','確定',4);
-  j(9,1,'多可→岡山','食品（常温）',2600,'終日','確定',1);
-  j(9,1,'多可→倉敷・福山','食品（常温）',2200,'終日','確定',2);
-  j(9,1,'多可→姫路','食品（冷蔵）',1500,'終日','仮',0);
-  j(9,2,'多可→広島','日用品',2000,'終日','確定',3);
-  j(9,2,'多可→豊田・岡崎','日用品',1700,'終日','仮',0);
-  j(9,2,'多可→京都・草津','建材',3000,'終日','確定',4);
-  j(9,3,'多可→名古屋','冷凍食品',1800,'終日','仮',0);
-  j(9,3,'多可→豊橋','冷凍食品',900,'午前','確定',5);
-  j(9,3,'多可→四日市','冷凍食品',1200,'午後','仮',0);
-  j(15,2,'多可→京都・草津','建材',2800,'終日','仮',0);
-  j(16,1,'多可→岡山・倉敷','食品（常温）',2400,'終日','仮',0);
-  j(18,3,'多可→名古屋','冷凍食品',1500,'終日','仮',0);
-  j(22,1,'多可→姫路','食品（冷蔵）',800,'午前','仮',0);
-  j(23,2,'多可→広島','日用品',1800,'午後','仮',0);
+  j(1,1,'多可→岡山・倉敷','鋼材',2400,'終日','確定',1);
+  j(1,2,'多可→広島','機械・設備',1800,'午前','確定',2);
+  j(2,1,'多可→姫路','合板・建材',900,'午後','確定',3);
+  j(4,3,'多可→名古屋','コンクリート製品',1500,'終日','確定',4);
+  j(9,1,'多可→岡山','鋼材',2600,'終日','確定',1);
+  j(9,1,'多可→倉敷・福山','鋼材',2200,'終日','確定',2);
+  j(9,1,'多可→姫路','合板・建材',1500,'終日','仮',0);
+  j(9,2,'多可→広島','機械・設備',2000,'終日','確定',3);
+  j(9,2,'多可→豊田・岡崎','機械・設備',1700,'終日','仮',0);
+  j(9,2,'多可→京都・草津','足場材（ユニック）',3000,'終日','確定',4);
+  j(9,3,'多可→名古屋','コンクリート製品',1800,'終日','仮',0);
+  j(9,3,'多可→豊橋','コンクリート製品',900,'午前','確定',5);
+  j(9,3,'多可→四日市','コンクリート製品',1200,'午後','仮',0);
+  j(15,2,'多可→京都・草津','足場材（ユニック）',2800,'終日','仮',0);
+  j(16,1,'多可→岡山・倉敷','鋼材',2400,'終日','仮',0);
+  j(18,3,'多可→名古屋','コンクリート製品',1500,'終日','仮',0);
+  j(22,1,'多可→姫路','合板・建材',800,'午前','仮',0);
+  j(23,2,'多可→広島','機械・設備',1800,'午後','仮',0);
   return {fleet:10,
-    C:[{id:1,n:'サンプル食品（株）',via:'電話',who:'ご担当者様（架空）',tel:'03-0000-0001',fax:'03-0000-1001'},
-       {id:2,n:'デモ商事（株）',via:'FAX',who:'ご担当者様（架空）',tel:'03-0000-0002',fax:'03-0000-1002'},
-       {id:3,n:'テスト物産（株）',via:'電話',who:'ご担当者様（架空）',tel:'03-0000-0003',fax:'03-0000-1003'}],
+    C:[{id:1,n:'サンプル鉄工（株）',via:'電話',who:'ご担当者様（架空）',tel:'0795-00-0001',fax:'0795-00-1001'},
+       {id:2,n:'デモ商事（株）',via:'FAX',who:'ご担当者様（架空）',tel:'0795-00-0002',fax:'0795-00-1002'},
+       {id:3,n:'テスト物産（株）',via:'電話',who:'ご担当者様（架空）',tel:'0795-00-0003',fax:'0795-00-1003'}],
     J:J,L:[]};
 }
 function plnLoad(){try{var t=JSON.parse(localStorage.getItem(PLN_KEY));if(t&&t.J&&t.C&&t.L){PLN=t;return}}catch(e){}PLN=plnSample()}
@@ -1337,7 +1340,7 @@ function renderMap(cur){
   plans[mode].un.forEach(function(id){var s=S.stops[id];
     dots+='<g><circle cx="'+X(s)+'" cy="'+Y(s)+'" r="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="2.5"/><text x="'+X(s)+'" y="'+(+Y(s)+4)+'" font-size="11" font-weight="700" fill="var(--bad)" text-anchor="middle">!</text><title>未割当: '+esc(s.name)+'</title></g>'});
   [0].concat(S.depotIds||[]).forEach(function(did){var DP0=S.stops[did];dots+='<rect x="'+(X(DP0)-9)+'" y="'+(Y(DP0)-9)+'" width="18" height="18" rx="3" fill="var(--ink)"/><text x="'+X(DP0)+'" y="'+(+Y(DP0)-14)+'" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle" stroke="var(--surface)" stroke-width="3" paint-order="stroke">'+esc(DP0.name)+'</text>'});
-  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり／水色の輪＝冷蔵・青の輪＝冷凍'+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
+  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり'+(REGNOW==='taka'?'':'／水色の輪＝冷蔵・青の輪＝冷凍')+''+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
 }
 
 function renderVeh(cur){
