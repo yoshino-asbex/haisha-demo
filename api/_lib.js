@@ -87,3 +87,15 @@ export function safeEqual(a, b) {
   const y = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(x, y);
 }
+
+export const HISTORY_KEEP = 60;
+
+// Keep a copy of every save (latest 60 per key) so a mistaken edit can be rolled back.
+export async function recordHistory(sql, key, version, jsonText) {
+  try {
+    await sql`INSERT INTO app_state_history (key, version, data) VALUES (${key}, ${version}, ${jsonText}::jsonb)`;
+    await sql`DELETE FROM app_state_history WHERE key = ${key} AND id NOT IN (SELECT id FROM app_state_history WHERE key = ${key} ORDER BY id DESC LIMIT ${HISTORY_KEEP})`;
+  } catch (e) {
+    console.error('history error', e && e.message);
+  }
+}

@@ -1,4 +1,4 @@
-import { db, isAuthed, KEYS, MAX_BYTES, readBody, sameOrigin, sendJson } from './_lib.js';
+import { db, isAuthed, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
 
 // One JSON document per key ('plan', 'order'), saved with an optimistic version check.
 export default async function handler(req, res) {
@@ -32,6 +32,7 @@ export default async function handler(req, res) {
           WHERE app_state.version = ${base}
         RETURNING version`;
       if (!rows.length) return sendJson(res, 409, { error: 'conflict' });
+      await recordHistory(sql, key, rows[0].version, text);
       return sendJson(res, 200, { version: rows[0].version });
     }
     return sendJson(res, 405, { error: 'method not allowed' });
