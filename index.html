@@ -577,6 +577,7 @@ function buildScenario(seed,stops,V,source){
   if(source==='import'&&REGNOW){REGNOW=null;applyCfg()}
   var D=stops.map(function(a){return stops.map(function(b){return hav(a,b)})});
   var dids=[];stops.forEach(function(x,i){if(i&&x.depot)dids.push(i)});
+  vhApply(V);
   return {seed:seed,stops:stops,vehicles:V,D:D,source:source,locks:{},depotIds:dids,nDel:stops.length-1-dids.length};
 }
 
@@ -1017,14 +1018,20 @@ function ordLoad(){
 }
 function ordSave(){try{localStorage.setItem(ORD_KEY,JSON.stringify(ORD))}catch(e){}}
 function vhSample(){
-  var d=[300,25,-5,120,210,45,380,75,160,-20];
+  var d=[300,25,120,45,210,75,380,160,90,-20];
   return FLEET_TAKA.slice(0,10).map(function(f,i){return {id:i+1,name:(i+1)+'号車',cls:f.cls,plate:'姫路 100 あ '+(1001+i*7)+'（架空）',shaken:addDays(d[i%d.length]),tenken:addDays(Math.round(d[i%d.length]/3)+10),note:''}});
 }
-function ordEns(){if(!ORD)return;if(!ORD.VH)ORD.VH=vhSample();if(!ORD.RT)ORD.RT=[]}
+function ordEns(){if(!ORD)return;if(!ORD.VH||ORD.vhv!==2){ORD.VH=vhSample();ORD.vhv=2}if(!ORD.RT)ORD.RT=[]}
 function nextId(a){return a.reduce(function(m,x){return Math.max(m,x.id)},0)+1}
 function pName(id){var p=ORD.P.filter(function(x){return x.id===+id})[0];return p?p.name:''}
+function vhExpired(i){var v=ORD&&ORD.VH&&ORD.VH[i];return !!(v&&v.shaken&&insState(v.shaken).c==='bad')}
+// 車検切れの車両は配車の対象から外す（車両台帳の期限が基準）。外したら true
+function vhApply(V){var ch=false;V.forEach(function(v,i){var b=vhExpired(i);if(b){if(v.usable!==false){v.usable=false;ch=true}v.vhBlock=true}else if(v.vhBlock){v.vhBlock=false;v.usable=true;ch=true}});return ch}
+function vhSync(){if(!S||typeof plans==='undefined'||!plans.auto)return;var before=S.vehicles.map(function(v){return v.usable===false});
+  if(!vhApply(S.vehicles))return;if(DAYS)DAYS.forEach(function(d){vhApply(d.S.vehicles)});
+  var P=plans.auto;if(S.vehicles.some(function(v,i){return v.usable===false&&!before[i]&&(P.routes[i]||[]).length})||S.vehicles.some(function(v,i){return v.usable!==false&&before[i]})){plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;render();run()}else render()}
 function vhBadge(i){var v=ORD&&ORD.VH&&ORD.VH[i];if(!v)return '';var a=insState(v.shaken),b=insState(v.tenken),o='';
-  if(a.c==='bad'&&v.shaken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の車検の満了日が過ぎています">車検切れ</span>';
+  if(a.c==='bad'&&v.shaken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の車検の満了日が過ぎているため、配車の対象から外しています">車検切れ・配車しない</span>';
   if(b.c==='bad'&&v.tenken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の定期点検の期限が過ぎています">点検期限切れ</span>';return o}
 function vhSt(v){
   var a=insState(v.shaken),b=insState(v.tenken),bad=a.c==='bad'||b.c==='bad',warnx=a.c==='warn'||b.c==='warn'||!v.shaken;
@@ -1090,7 +1097,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   var a=b.getAttribute('data-oa'),i=+b.getAttribute('data-i');
   if(a==='v-ptn'||a==='v-ord'||a==='v-reg'||a==='v-veh'){ORD_VIEW=a.slice(2)}
   else if(a==='add-veh'){ORD.VH.push({id:nextId(ORD.VH),name:(ORD.VH.length+1)+'号車',cls:'',plate:'',shaken:'',tenken:'',note:''})}
-  else if(a==='del-veh'){ORD.VH=ORD.VH.filter(function(v){return v.id!==i})}
+  else if(a==='del-veh'){ORD.VH=ORD.VH.filter(function(v){return v.id!==i});setTimeout(vhSync,0)}
   else if(a==='add-ptn'){ORD.P.push({id:nextId(ORD.P),name:'新しい協力会社',lic:'',addr:'',veh:'',ins:'',note:''})}
   else if(a==='del-ptn'){if(ORD.O.some(function(o){return o.p1===i||o.p2===i})&&!confirm('この会社は契約に使われています。削除すると、その契約は「自社で運ぶ」に戻ります。削除しますか？'))return;
     ORD.P=ORD.P.filter(function(p){return p.id!==i});ORD.O.forEach(function(o){if(o.p1===i){o.p1=0;o.cost1=0}if(o.p2===i)o.p2=0})}
@@ -1107,7 +1114,7 @@ document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.
   else{var arr=k==='ptn'?ORD.P:k==='veh'?ORD.VH:ORD.O,id=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),o=arr.filter(function(x){return x.id===id})[0];if(!o)return;
     var num=(f==='price'||f==='cost1'||f==='p1'||f==='p2');if(k==='veh')num=false;o[f]=num?(parseFloat(t.value)||0):t.value;
     if(f==='p1'&&!o.p1){o.cost1=0;o.p2=0}}
-  ordSave();renderOrder();
+  ordSave();renderOrder();if(k==='veh')vhSync();
 });
 renderOrder();
 
@@ -1552,7 +1559,7 @@ function renderVeh(cur){
     x.ev.forEach(function(e){var cls=e.type==='drive'?'':'seg-'+e.type,bg=e.type==='drive'?'background:'+v.color+';':'';
       segs+='<i class="'+cls+'" style="'+bg+'left:'+((e.a-BASE)/RANGE*100)+'%;width:'+((e.b-e.a)/RANGE*100)+'%"></i>'});
     h+='<div class="vrow'+(x.used?'':' unused')+'" data-act="sel" data-v="'+i+'"'+(sel===i?' aria-current="true"':'')+' tabindex="0" role="button">'+
-      '<div class="vhead"><label class="usechk" title="使用しない車両は、配車の対象から外します"><input type="checkbox" data-act="usable" data-v="'+i+'"'+(v.usable===false?'':' checked')+' aria-label="'+esc(v.name)+'を使用する"> 使用</label><span class="dot" style="background:'+v.color+'"></span><b>'+v.name+'</b><span class="tag">'+vtag(v)+'</span><span class="mut">'+v.driver+'</span><span class="flags">'+(x.used?fl:'<span class="mut">'+(v.usable===false?'使用しない設定':'未使用')+'</span>')+vhBadge(i)+'</span></div>'+
+      '<div class="vhead"><label class="usechk" title="使用しない車両は、配車の対象から外します"><input type="checkbox" data-act="usable" data-v="'+i+'"'+(v.usable===false?'':' checked')+(v.vhBlock?' disabled':'')+' aria-label="'+esc(v.name)+'を使用する"> 使用</label><span class="dot" style="background:'+v.color+'"></span><b>'+v.name+'</b><span class="tag">'+vtag(v)+'</span><span class="mut">'+v.driver+'</span><span class="flags">'+(x.used?fl:'<span class="mut">'+(v.usable===false?'使用しない設定':'未使用')+'</span>')+vhBadge(i)+'</span></div>'+
       (x.used?'<div class="vmeta"><span>開始 <b>'+hm(x.start)+'</b></span><span>配送 <b>'+x.nStops+'</b>件</span>'+(x.trips>1?'<span>回転 <b>'+x.trips+'</b>回</span>':'')+'<span>積載 <b>'+x.load+'</b>/'+v.cap+'kg</span>'+(vnum(v.capVol)?'<span>容積 <b>'+(Math.round(x.volL*10)/10)+'</b>/'+v.capVol+'</span>':'')+'<span>走行 <b>'+x.dist.toFixed(0)+'</b>km</span><span>拘束 <b>'+hm(x.duty)+'</b></span><span>運転 <b>'+hm(x.drive)+'</b></span><span>帰着 <b>'+hm(x.finish)+'</b></span>'+restTxt(x)+'</div>':'')+
       '<div class="tl">'+segs+'<span class="lim" style="left:'+((x.start+dutyLimit(v)-BASE)/RANGE*100)+'%"></span></div></div>';
   });
@@ -1767,6 +1774,7 @@ function dpRestore(rec){
     else return;
     if(S.vehicles.length!==rec.nv||S.stops.length!==rec.ns||!dpOk(rec.auto,rec.nv,rec.ns)||!dpOk(rec.man,rec.nv,rec.ns)){render();run();return}
     S.vehicles.forEach(function(v,i){if(rec.usable&&rec.usable[i]===0)v.usable=false;if(rec.nights)v.nights=rec.nights[i]||null});
+    vhApply(S.vehicles);if(S.vehicles.some(function(v,i){return v.vhBlock&&((rec.auto.routes[i]||[]).length||(rec.man.routes[i]||[]).length)})){render();run();return}
     S.locks=rec.locks||{};S.rep=rec.rep||{};plans.auto=rec.auto;plans.man=rec.man;edited=!!rec.edited;mode=rec.mode==='man'?'man':'auto';
     var best=0,bn=-1;plans[mode].routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();
   }catch(e){console.error('dispatch restore',e)}
