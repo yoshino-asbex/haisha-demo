@@ -394,6 +394,9 @@ async function geminiRun(key,model,parts){
   }
   throw new Error('使えるモデルが見つかりませんでした。');
 }
+/* 電話メモの読み取り用（extras.js から使う） */
+window.hsGemHasKey=function(){return !!$('g-key').value.trim()};
+window.hsGemText=function(prompt){var key=$('g-key').value.trim();if(!key)return Promise.reject(new Error('キー未入力'));return geminiRun(key,$('g-model').value.trim()||'gemini-3.6-flash',[{text:prompt}])};
 function readBase64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
 async function filePart(f){
   if(/^image\//.test(f.type)){

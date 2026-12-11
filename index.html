@@ -280,6 +280,7 @@ body{padding-top:0}
       <div id="kpi"></div>
       <div class="card" id="veh" style="margin-bottom:12px"></div>
       <div class="card" id="detail"></div>
+      <div class="card noprint" id="xtra" style="margin-top:12px"></div>
     </div>
   </div>
 
@@ -788,7 +789,7 @@ function render(){
    kpi('平均積載率',Math.round(t.rate*100),'%','<span class="mut">使用車両の積載量に対して</span>')+
    kpi('条件違反',t.viol,'件','<span class="'+vc+'">'+(t.viol?'遅れ・超過・未割当の合計':'時間指定・積載・拘束・運転・車両の上限すべてOK')+'</span>')+
    '</div>';
-  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();renderOps();if(CFG.osrm)loadGeoms();
+  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();renderOps();if(typeof renderXtra==='function')renderXtra();if(CFG.osrm)loadGeoms();
 }
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
@@ -938,7 +939,7 @@ function invoiceData(){
 function renderAfter(){
   var el=$('after');if(!el||!S)return;
   var g=afterData(),h='<h2>配車のあとの業務（デモ）：日報と請求書の下書き</h2><p class="small mut noprint">上の配車結果から、日報と請求書を自動で下書きします。日報で「不在・持戻り」にした届け先は、請求書から自動的に外れます。料金表と荷主名は、デモ用の仮の設定です。</p>'+
-   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
+   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><button class="tab" type="button" data-av="gp" aria-pressed="'+(AFTER_VIEW==='gp')+'">粗利（荷主別・車両別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
   if(!g.length){el.innerHTML=h+'<p class="small mut">配車結果がまだありません。</p>';return}
   var cnt=[0,0,0,0];g.forEach(function(d){d.rows.forEach(function(r){cnt[repSt(repOf(r.s.id))]++})});
   h+='<p class="small noprint">配送結果：<b class="good">完了 '+cnt[0]+'件</b>／未報告 '+cnt[3]+'件／<b class="'+(cnt[1]?'bad':'mut')+'">不在・持戻り '+cnt[1]+'件</b>／中止 '+cnt[2]+'件　<span class="mut">（ドライバー画面の「完了」か、下の「実績」で変わります）</span></p>';
@@ -950,6 +951,8 @@ function renderAfter(){
         h+='<tr><td>'+r.n+'</td><td>'+esc(r.s.name)+'</td><td>'+esc(custOf(r.s))+'</td><td class="r">'+r.s.w+'</td><td>'+hm(r.arrive)+(r.late?' <span class="bad">遅れ</span>':'')+'</td><td><select data-rep="st" data-id="'+r.s.id+'" aria-label="配送結果">'+o+'</select></td><td>'+(p.at?esc(p.at):'<span class="mut">—</span>')+'</td><td><input type="text" data-rep="note" data-id="'+r.s.id+'" value="'+esc(p.note)+'" aria-label="備考"></td></tr>'});
       h+='</tbody></table></div><div class="small mut" style="margin-top:6px">運転者の署名：＿＿＿＿＿＿＿＿＿＿　　運行管理者の確認：＿＿＿＿＿＿＿＿＿＿</div></div>';
     });
+  }else if(AFTER_VIEW==='gp'){
+    h+=(typeof gpBox==='function'?gpBox():'');
   }else{
     var inv=invoiceData();
     h+='<div class="rate noprint"><div class="field"><label for="r-base">基本運賃（円/件）</label><input type="number" id="r-base" data-rate="base" value="'+rv('base')+'"></div><div class="field"><label for="r-kg">重量単価（円/kg）</label><input type="number" id="r-kg" data-rate="perKg" value="'+rv('perKg')+'"></div><div class="field"><label for="r-km">距離単価（円/km）</label><input type="number" id="r-km" data-rate="perKm" value="'+rv('perKm')+'"></div><div class="field"><label for="r-ch">冷蔵 割増(%)</label><input type="number" id="r-ch" data-rate="chill" value="'+RATE.chill+'"></div><div class="field"><label for="r-fz">冷凍 割増(%)</label><input type="number" id="r-fz" data-rate="froz" value="'+RATE.froz+'"></div><div class="field"><label for="r-tw">時間指定 加算（円）</label><input type="number" id="r-tw" data-rate="tw" value="'+RATE.tw+'"></div><div class="field"><label for="r-tx">消費税(%)</label><input type="number" id="r-tx" data-rate="tax" value="'+RATE.tax+'"></div></div>';
@@ -984,7 +987,7 @@ document.addEventListener('change',function(e){var t=e.target;if(t.hasAttribute&
 });
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-av]');if(!b||!$('after').contains(b))return;
   var a=b.getAttribute('data-av');
-  if(a==='rep'||a==='inv'){AFTER_VIEW=a;renderAfter()}
+  if(a==='rep'||a==='inv'||a==='gp'){AFTER_VIEW=a;renderAfter()}
   else if(a==='print'){document.body.setAttribute('data-pr','after');window.print()}
   else if(a==='csv'){var rows=[['荷主','届け先','車両','荷量(kg)','運賃','温度帯割増','時間指定','金額','小計','消費税','合計']];invoiceData().forEach(function(c){c.lines.forEach(function(l,k){rows.push([c.cust,l.s.name,l.v.name,l.s.w,l.f.base,l.f.tmp,l.f.tw,l.f.sum,k===0?c.sub:'',k===0?c.tax:'',k===0?c.total:''])})});saveBlob('請求データ_'+stamp()+'.csv',new Blob(['\ufeff'+rows.map(function(r){return r.map(csvEsc).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}))}
   else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(afterBook(),'日報・請求書下書き_'+stamp()+'.xlsx')}
@@ -1021,18 +1024,47 @@ function vhSample(){
   var d=[300,25,120,45,210,75,380,160,90,-20];
   return FLEET_TAKA.slice(0,10).map(function(f,i){return {id:i+1,name:(i+1)+'号車',cls:f.cls,plate:'姫路 100 あ '+(1001+i*7)+'（架空）',shaken:addDays(d[i%d.length]),tenken:addDays(Math.round(d[i%d.length]/3)+10),note:''}});
 }
-function ordEns(){if(!ORD)return;if(!ORD.VH||ORD.vhv!==2){ORD.VH=vhSample();ORD.vhv=2}if(!ORD.RT)ORD.RT=[]}
+function monthDays(){var n=new Date(),y=n.getFullYear(),m=n.getMonth(),t=n.getDate(),last=new Date(y,m+1,0).getDate(),past=0,rest=0,today=0;
+  for(var d=1;d<=last;d++){if(new Date(y,m,d).getDay()===0)continue;if(d<t)past++;else if(d===t)today=1;else rest++}
+  return {past:past,rest:rest,today:today,total:past+rest+today}}
+function drSample(){
+  var md=monthDays(),av=[10.2,9.6,11.6,9.4,10.7,10.0,9.1,9.8,10.4,10.5],lc=[400,260,520,90,20,610,330,180,-5,700],tk=[200,35,300,150,500,120,260,90,410,230],kn=[100,-3,250,60,170,300,45,200,330,120];
+  return av.map(function(a,i){return {id:i+1,name:'ドライバー'+String.fromCharCode(65+i),licExp:addDays(lc[i]),tekisei:addDays(tk[i]),kenko:addDays(kn[i]),cumH:Math.round(a*md.past*10)/10}})
+}
+function bkSample(){return [
+  {id:1,cust:'備前スチール（株）',place:'岡山',cargo:'鋼材',kg:3200,price:42000},
+  {id:2,cust:'福山機材（有）',place:'福山',cargo:'機械・設備',kg:2400,price:46000},
+  {id:3,cust:'広島プレキャスト（株）',place:'広島',cargo:'コンクリート製品',kg:3600,price:64000},
+  {id:4,cust:'三河部材（有）',place:'岡崎',cargo:'合板・建材',kg:2800,price:48000},
+  {id:5,cust:'尾張足場リース（株）',place:'名古屋',cargo:'足場材（ユニック）',kg:2000,price:52000,crane:1},
+  {id:6,cust:'倉敷鉄工（株）',place:'倉敷',cargo:'鋼材',kg:5200,price:36000},
+  {id:7,cust:'岐阜建材センター（有）',place:'岐阜',cargo:'合板・建材',kg:1800,price:58000},
+  {id:8,cust:'豊橋セメント工業（株）',place:'豊橋',cargo:'コンクリート製品',kg:4200,price:70000}]}
+function drOf(name){var a=(ORD&&ORD.DR)||[];for(var i=0;i<a.length;i++)if(a[i].name===name)return a[i];return null}
+function drSt(d){var a=insState(d.licExp),b=insState(d.tekisei),c=insState(d.kenko),t=[],cl='good';
+  if(!d.licExp)t.push('免許日が未登録');else if(a.c==='bad')t.push('免許切れ（配車しない）');else if(a.c==='warn')t.push('免許 '+a.t);
+  if(b.c==='bad'&&d.tekisei)t.push('適性診断が期限切れ');else if(b.c==='warn'&&d.tekisei)t.push('適性診断 '+b.t);
+  if(c.c==='bad'&&d.kenko)t.push('健康診断が期限切れ');else if(c.c==='warn'&&d.kenko)t.push('健康診断 '+c.t);
+  if(a.c==='bad'||b.c==='bad'||c.c==='bad')cl='bad';else if(t.length)cl='warn';
+  return {c:cl,t:t.length?t.join('／'):'有効'}}
+function ordEns(){if(!ORD)return;if(!ORD.VH||ORD.vhv!==2){ORD.VH=vhSample();ORD.vhv=2}if(!ORD.RT)ORD.RT=[];if(!ORD.DR)ORD.DR=drSample();if(!ORD.BK)ORD.BK=bkSample();if(!ORD.gp)ORD.gp={hwy:30,veh:30000,target:25,limH:293};if(ORD.gp.veh==null)ORD.gp.veh=30000}
 function nextId(a){return a.reduce(function(m,x){return Math.max(m,x.id)},0)+1}
 function pName(id){var p=ORD.P.filter(function(x){return x.id===+id})[0];return p?p.name:''}
 function vhExpired(i){var v=ORD&&ORD.VH&&ORD.VH[i];return !!(v&&v.shaken&&insState(v.shaken).c==='bad')}
 // 車検切れの車両は配車の対象から外す（車両台帳の期限が基準）。外したら true
-function vhApply(V){var ch=false;V.forEach(function(v,i){var b=vhExpired(i);if(b){if(v.usable!==false){v.usable=false;ch=true}v.vhBlock=true}else if(v.vhBlock){v.vhBlock=false;v.usable=true;ch=true}});return ch}
+function vhWhy(i,v){if(vhExpired(i))return '車検切れ';var d=drOf(v.driver);if(d&&d.licExp&&insState(d.licExp).c==='bad')return '免許切れ';return ''}
+function vhApply(V){var ch=false;V.forEach(function(v,i){var b=vhWhy(i,v);if(b){if(v.usable!==false){v.usable=false;ch=true}v.vhBlock=b}else if(v.vhBlock){v.vhBlock=false;v.usable=true;ch=true}});return ch}
 function vhSync(){if(!S||typeof plans==='undefined'||!plans.auto)return;var before=S.vehicles.map(function(v){return v.usable===false});
   if(!vhApply(S.vehicles))return;if(DAYS)DAYS.forEach(function(d){vhApply(d.S.vehicles)});
   var P=plans.auto;if(S.vehicles.some(function(v,i){return v.usable===false&&!before[i]&&(P.routes[i]||[]).length})||S.vehicles.some(function(v,i){return v.usable!==false&&before[i]})){plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;render();run()}else render()}
 function vhBadge(i){var v=ORD&&ORD.VH&&ORD.VH[i];if(!v)return '';var a=insState(v.shaken),b=insState(v.tenken),o='';
   if(a.c==='bad'&&v.shaken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の車検の満了日が過ぎているため、配車の対象から外しています">車検切れ・配車しない</span>';
-  if(b.c==='bad'&&v.tenken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の定期点検の期限が過ぎています">点検期限切れ</span>';return o}
+  if(b.c==='bad'&&v.tenken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の定期点検の期限が過ぎています">点検期限切れ</span>';
+  var w=(typeof S!=='undefined'&&S)?S.vehicles[i]:null,d=w?drOf(w.driver):null;
+  if(d){if(d.licExp&&insState(d.licExp).c==='bad')o+='<span class="badge ng" title="ドライバー台帳（受発注・協力会社タブ）の免許の有効期限が過ぎているため、配車の対象から外しています">免許切れ・配車しない</span>';
+    if(d.tekisei&&insState(d.tekisei).c==='bad')o+='<span class="badge warn" title="ドライバー台帳の適性診断の期限が過ぎています（配車は外しません）">適性診断の期限切れ</span>';
+    if(d.kenko&&insState(d.kenko).c==='bad')o+='<span class="badge warn" title="ドライバー台帳の健康診断の期限が過ぎています（配車は外しません）">健康診断の期限切れ</span>'}
+  return o}
 function vhSt(v){
   var a=insState(v.shaken),b=insState(v.tenken),bad=a.c==='bad'||b.c==='bad',warnx=a.c==='warn'||b.c==='warn'||!v.shaken;
   var t=[];if(!v.shaken)t.push('車検日が未登録');else if(a.c==='bad')t.push('車検切れ');else if(a.c==='warn')t.push('車検 '+a.t);
@@ -1052,8 +1084,14 @@ function selP(id,f,v){return '<select data-k="ord" data-i="'+id+'" data-f="'+f+'
 function renderOrder(){
   var el=$('order');if(!el)return;if(!ORD)ordLoad();ordEns();
   var h='<h2>受発注・協力会社の管理（デモ）</h2><p class="small mut noprint">協力会社の台帳、荷主との契約（定期・スポット）、そして「実運送体制管理簿」までを1つにつなげた例です。'+hsWhere()+'</p>'+
-   '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-oa="v-ptn" aria-pressed="'+(ORD_VIEW==='ptn')+'">協力会社の台帳</button><button class="tab" type="button" data-oa="v-ord" aria-pressed="'+(ORD_VIEW==='ord')+'">契約・受注の台帳</button><button class="tab" type="button" data-oa="v-reg" aria-pressed="'+(ORD_VIEW==='reg')+'">実運送体制管理簿</button><button class="tab" type="button" data-oa="v-veh" aria-pressed="'+(ORD_VIEW==='veh')+'">車両台帳（車検・点検）</button><span class="exp"><button type="button" data-oa="print">印刷 / PDF保存</button> <button type="button" data-oa="xls">Excelに出力</button> <button type="button" data-oa="reset">サンプルに戻す</button></span></div>';
-  if(ORD_VIEW==='veh'){
+   '<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-oa="v-ptn" aria-pressed="'+(ORD_VIEW==='ptn')+'">協力会社の台帳</button><button class="tab" type="button" data-oa="v-ord" aria-pressed="'+(ORD_VIEW==='ord')+'">契約・受注の台帳</button><button class="tab" type="button" data-oa="v-reg" aria-pressed="'+(ORD_VIEW==='reg')+'">実運送体制管理簿</button><button class="tab" type="button" data-oa="v-veh" aria-pressed="'+(ORD_VIEW==='veh')+'">車両台帳（車検・点検）</button><button class="tab" type="button" data-oa="v-drv" aria-pressed="'+(ORD_VIEW==='drv')+'">ドライバー台帳（免許・診断）</button><span class="exp"><button type="button" data-oa="print">印刷 / PDF保存</button> <button type="button" data-oa="xls">Excelに出力</button> <button type="button" data-oa="reset">サンプルに戻す</button></span></div>';
+  if(ORD_VIEW==='drv'){
+    var wd=ORD.DR.filter(function(d){return drSt(d).c!=='good'}).length;
+    h+='<div class="small" style="margin-bottom:6px">登録 '+ORD.DR.length+'人'+(wd?'　<span class="bad">免許・診断の期限を確認が必要：'+wd+'人</span>':'')+'</div><div style="overflow:auto"><table><thead><tr><th>ドライバー名</th><th>担当車両</th><th>免許の有効期限</th><th>適性診断の次回</th><th>健康診断の次回</th><th>状態</th><th class="r">今月ここまでの拘束(時間)</th><th class="noprint"></th></tr></thead><tbody>';
+    ORD.DR.forEach(function(d){var st=drSt(d),vn='';(typeof S!=='undefined'&&S?S.vehicles:[]).forEach(function(w){if(w.driver===d.name)vn=w.name});
+      h+='<tr><td>'+inp('drv',d.id,'name',d.name)+'</td><td>'+(vn?esc(vn):'<span class="mut">—</span>')+'</td><td>'+inp('drv',d.id,'licExp',d.licExp,'date')+'</td><td>'+inp('drv',d.id,'tekisei',d.tekisei,'date')+'</td><td>'+inp('drv',d.id,'kenko',d.kenko,'date')+'</td><td class="'+st.c+'">'+st.t+'</td><td class="r">'+inp('drv',d.id,'cumH',d.cumH,'number')+'</td><td class="noprint"><button type="button" data-oa="del-drv" data-i="'+d.id+'">削除</button></td></tr>'});
+    h+='</tbody></table></div><p class="noprint"><button type="button" data-oa="add-drv">ドライバーを追加</button></p><p class="small mut">名前は、配車の車両一覧に出る「ドライバーA」などと同じにしてください（同じ名前の車両に結びつきます）。<b>免許の有効期限が過ぎたドライバーの車両は、配車の対象から自動で外れます</b>（適性診断・健康診断は表示だけです）。「今月ここまでの拘束」は、配車タブの「月間の拘束時間」の計算に使います（サンプルは作成した日付から計算した例です）。氏名は架空の例です。</p>';
+  }else if(ORD_VIEW==='veh'){
     var wv=ORD.VH.filter(function(v){return vhSt(v).c!=='good'}).length;
     h+='<div class="small" style="margin-bottom:6px">登録 '+ORD.VH.length+'台'+(wv?'　<span class="bad">車検・点検の期限を確認が必要：'+wv+'台</span>':'')+'</div><div style="overflow:auto"><table><thead><tr><th>車両</th><th>車種</th><th>ナンバー</th><th>車検の満了日</th><th>次回の定期点検</th><th>状態</th><th>備考</th><th class="noprint"></th></tr></thead><tbody>';
     ORD.VH.forEach(function(v){var st=vhSt(v);
@@ -1095,8 +1133,10 @@ function ordBook(){
 }
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-oa]');if(!b||!$('order').contains(b))return;
   var a=b.getAttribute('data-oa'),i=+b.getAttribute('data-i');
-  if(a==='v-ptn'||a==='v-ord'||a==='v-reg'||a==='v-veh'){ORD_VIEW=a.slice(2)}
+  if(a==='v-ptn'||a==='v-ord'||a==='v-reg'||a==='v-veh'||a==='v-drv'){ORD_VIEW=a.slice(2)}
   else if(a==='add-veh'){ORD.VH.push({id:nextId(ORD.VH),name:(ORD.VH.length+1)+'号車',cls:'',plate:'',shaken:'',tenken:'',note:''})}
+  else if(a==='add-drv'){ORD.DR.push({id:nextId(ORD.DR),name:'ドライバー'+String.fromCharCode(65+ORD.DR.length%26),licExp:'',tekisei:'',kenko:'',cumH:0})}
+  else if(a==='del-drv'){ORD.DR=ORD.DR.filter(function(d){return d.id!==i});setTimeout(vhSync,0)}
   else if(a==='del-veh'){ORD.VH=ORD.VH.filter(function(v){return v.id!==i});setTimeout(vhSync,0)}
   else if(a==='add-ptn'){ORD.P.push({id:nextId(ORD.P),name:'新しい協力会社',lic:'',addr:'',veh:'',ins:'',note:''})}
   else if(a==='del-ptn'){if(ORD.O.some(function(o){return o.p1===i||o.p2===i})&&!confirm('この会社は契約に使われています。削除すると、その契約は「自社で運ぶ」に戻ります。削除しますか？'))return;
@@ -1111,10 +1151,10 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#order'))return;
   var k=t.getAttribute('data-k');if(!k)return;
   if(k==='me'){ORD.me=t.value.trim()||'（貴社名）'}
-  else{var arr=k==='ptn'?ORD.P:k==='veh'?ORD.VH:ORD.O,id=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),o=arr.filter(function(x){return x.id===id})[0];if(!o)return;
-    var num=(f==='price'||f==='cost1'||f==='p1'||f==='p2');if(k==='veh')num=false;o[f]=num?(parseFloat(t.value)||0):t.value;
+  else{var arr=k==='ptn'?ORD.P:k==='veh'?ORD.VH:k==='drv'?ORD.DR:ORD.O,id=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),o=arr.filter(function(x){return x.id===id})[0];if(!o)return;
+    var num=(f==='price'||f==='cost1'||f==='p1'||f==='p2');if(k==='veh')num=false;if(k==='drv')num=(f==='cumH');o[f]=num?(parseFloat(t.value)||0):t.value;
     if(f==='p1'&&!o.p1){o.cost1=0;o.p2=0}}
-  ordSave();renderOrder();if(k==='veh')vhSync();
+  ordSave();renderOrder();if(k==='veh'||k==='drv')vhSync();
 });
 renderOrder();
 
@@ -1315,7 +1355,7 @@ function plnIntakeBox(){
   var pl=PLACES_TAKA.map(function(x){return '<option'+(q.place===x[0]?' selected':'')+'>'+esc(x[0])+'</option>'}).join('');
   var vo='<option value="0">担当車両は決めない</option>'+cs.map(function(c){return '<option value="'+c.v+'"'+(+q.veh===c.v?' selected':'')+'>'+c.v+'号車（'+esc(c.cls)+'・'+(c.cap/1000)+'t）'+(c.fit?'':'・積載不足')+'</option>'}).join('');
   var f=function(label,ctl){return '<div class="field"><label>'+label+'</label>'+ctl+'</div>'};
-  return '<details class="doc noprint" open><summary><b>電話の受付</b>　<span class="small mut">電話を受けながら入力すると、その日の空きと車両の候補が出ます</span></summary><div class="cfg-grid" style="margin-top:8px">'+
+  return '<details class="doc noprint" open><summary><b>電話の受付</b>　<span class="small mut">電話を受けながら入力すると、その日の空きと車両の候補が出ます</span></summary>'+(typeof plnMemoBox==='function'?plnMemoBox():'')+'<div class="cfg-grid" style="margin-top:8px">'+
     f('荷主','<select data-in="cust"><option value="">選んでください</option>'+co+'</select>')+(q.cust==='new'?f('新しい荷主名','<input type="text" data-in="cname" value="'+esc(q.cname)+'">'):'')+
     f('日付','<input type="date" data-in="date" value="'+q.date+'">')+f('行き先','<select data-in="place"><option value="">選んでください</option>'+pl+'</select>')+
     f('荷物','<input type="text" data-in="cargo" list="in-cargos" value="'+esc(q.cargo)+'" placeholder="例：鋼材"><datalist id="in-cargos">'+CARGOS.map(function(c){return '<option value="'+c+'">'}).join('')+'</datalist>')+
@@ -1866,7 +1906,7 @@ function hsStart(){
   ordSave=function(){o1();hsQueue('order')};
   plnSave=function(){p1();hsQueue('plan')};
   hsStat('読み込み中…',true);
-  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
+  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
 }
 var hsHooked=false;
 function hsInit(){
@@ -1883,7 +1923,7 @@ $('hs-form').addEventListener('submit',function(ev){
     else $('hs-err').textContent=r.status===401?'合言葉が違います':'ログインできませんでした'
   }).catch(function(){$('hs-err').textContent='通信できませんでした'})
 });
-function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);dpHash()}).catch(function(){})}
+function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);dpHash()}).catch(function(){})}
 document.addEventListener('click',function(ev){
   var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){location.reload()})}
 });
@@ -1917,5 +1957,6 @@ document.addEventListener('change',function(ev){var t=ev.target;if(t&&t.id==='hs
 hsInit();
 </script>
 <script src="import.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>
