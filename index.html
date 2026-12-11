@@ -892,9 +892,10 @@ function solveParallel(Sx,optx,onProg,prev){
 /* ===== 配車のあと：日報・請求書の下書き（デモ） ===== */
 var AFTER_VIEW='rep',RATE={chill:15,froz:30,tw:500,tax:10},RATEDEF={tokyo:{base:1500,perKg:8,perKm:0},taka:{base:8000,perKg:3,perKm:150}};
 function rv(k){return RATE[k]!=null?RATE[k]:RATEDEF[REGNOW==='taka'?'taka':'tokyo'][k]}
-var REPST=['完了','不在・持戻り','荷主都合で中止'];
+var REPST=['完了','不在・持戻り','荷主都合で中止','未報告'],ONLYDONE=false;
+function repSt(p){return (p.st===0&&!p.at&&!p.m)?3:p.st}
 function custOf(s){return s.cust||(S.source==='sample'?CUSTS[s.id%CUSTS.length]:s.name)}
-function repOf(id){S.rep=S.rep||{};return S.rep[id]||(S.rep[id]={st:0,note:'',at:''})}
+function repOf(id){S.rep=S.rep||{};return S.rep[id]||(S.rep[id]={st:3,note:'',at:''})}
 function rr(k,s){
   var rows=(typeof ORD!=='undefined'&&ORD&&ORD.RT)||[],c=custOf(s),a=s.area||'';
   var m=rows.filter(function(r){return r.cust===c&&r.area&&r.area===a&&r[k]!==''&&r[k]!=null})[0]||rows.filter(function(r){return r.cust===c&&!r.area&&r[k]!==''&&r[k]!=null})[0];
@@ -926,7 +927,7 @@ function afterData(){
 function invoiceData(){
   var by={};
   afterData().forEach(function(g){g.rows.forEach(function(r){
-    if(repOf(r.s.id).st!==0)return;
+    var e0=repSt(repOf(r.s.id));if(e0===1||e0===2)return;if(ONLYDONE&&e0!==0)return;
     var c=custOf(r.s);(by[c]=by[c]||[]).push({s:r.s,v:g.v,f:fare(r.s)})})});
   return Object.keys(by).sort().map(function(c){
     var lines=by[c],sub=lines.reduce(function(a,l){return a+l.f.sum},0),tax=Math.round(sub*RATE.tax/100);
@@ -938,17 +939,20 @@ function renderAfter(){
   var g=afterData(),h='<h2>配車のあとの業務（デモ）：日報と請求書の下書き</h2><p class="small mut noprint">上の配車結果から、日報と請求書を自動で下書きします。日報で「不在・持戻り」にした届け先は、請求書から自動的に外れます。料金表と荷主名は、デモ用の仮の設定です。</p>'+
    (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
   if(!g.length){el.innerHTML=h+'<p class="small mut">配車結果がまだありません。</p>';return}
+  var cnt=[0,0,0,0];g.forEach(function(d){d.rows.forEach(function(r){cnt[repSt(repOf(r.s.id))]++})});
+  h+='<p class="small noprint">配送結果：<b class="good">完了 '+cnt[0]+'件</b>／未報告 '+cnt[3]+'件／<b class="'+(cnt[1]?'bad':'mut')+'">不在・持戻り '+cnt[1]+'件</b>／中止 '+cnt[2]+'件　<span class="mut">（ドライバー画面の「完了」か、下の「実績」で変わります）</span></p>';
   if(AFTER_VIEW==='rep'){
     g.forEach(function(d){var v=d.v,x=d.x;
       h+='<div class="doc"><h3>運転日報　'+esc(dayText())+'　'+esc(v.name)+'（'+esc(v.driver)+'）</h3><div class="small mut">出発 '+hm(x.depart)+'　帰着予定 '+hm(x.finish)+'　走行 '+(Math.round(x.dist*10)/10)+'km　拘束 '+dur(x.duty)+'　運転 '+dur(x.drive)+'　積載 '+x.load+'kg</div>'+
        '<div style="overflow:auto"><table><thead><tr><th>順</th><th>届け先</th><th>荷主</th><th class="r">荷量(kg)</th><th>到着予定</th><th>実績</th><th>完了時刻</th><th>備考（不在理由・待ち時間など）</th></tr></thead><tbody>';
-      d.rows.forEach(function(r){var p=repOf(r.s.id),o=REPST.map(function(t,k){return '<option value="'+k+'"'+(p.st===k?' selected':'')+'>'+t+'</option>'}).join('');
+      d.rows.forEach(function(r){var p=repOf(r.s.id),o=REPST.map(function(t,k){return '<option value="'+k+'"'+(repSt(p)===k?' selected':'')+'>'+t+'</option>'}).join('');
         h+='<tr><td>'+r.n+'</td><td>'+esc(r.s.name)+'</td><td>'+esc(custOf(r.s))+'</td><td class="r">'+r.s.w+'</td><td>'+hm(r.arrive)+(r.late?' <span class="bad">遅れ</span>':'')+'</td><td><select data-rep="st" data-id="'+r.s.id+'" aria-label="配送結果">'+o+'</select></td><td>'+(p.at?esc(p.at):'<span class="mut">—</span>')+'</td><td><input type="text" data-rep="note" data-id="'+r.s.id+'" value="'+esc(p.note)+'" aria-label="備考"></td></tr>'});
       h+='</tbody></table></div><div class="small mut" style="margin-top:6px">運転者の署名：＿＿＿＿＿＿＿＿＿＿　　運行管理者の確認：＿＿＿＿＿＿＿＿＿＿</div></div>';
     });
   }else{
     var inv=invoiceData();
     h+='<div class="rate noprint"><div class="field"><label for="r-base">基本運賃（円/件）</label><input type="number" id="r-base" data-rate="base" value="'+rv('base')+'"></div><div class="field"><label for="r-kg">重量単価（円/kg）</label><input type="number" id="r-kg" data-rate="perKg" value="'+rv('perKg')+'"></div><div class="field"><label for="r-km">距離単価（円/km）</label><input type="number" id="r-km" data-rate="perKm" value="'+rv('perKm')+'"></div><div class="field"><label for="r-ch">冷蔵 割増(%)</label><input type="number" id="r-ch" data-rate="chill" value="'+RATE.chill+'"></div><div class="field"><label for="r-fz">冷凍 割増(%)</label><input type="number" id="r-fz" data-rate="froz" value="'+RATE.froz+'"></div><div class="field"><label for="r-tw">時間指定 加算（円）</label><input type="number" id="r-tw" data-rate="tw" value="'+RATE.tw+'"></div><div class="field"><label for="r-tx">消費税(%)</label><input type="number" id="r-tx" data-rate="tax" value="'+RATE.tax+'"></div></div>';
+    h+='<p class="small noprint"><label><input type="checkbox" data-only'+(ONLYDONE?' checked':'')+'> 完了報告のあるものだけ請求する（未報告は含めない）</label>　<span class="mut">既定では、不在・持戻りと中止だけが外れます</span></p>';
     h+=rtBox();var all=0;
     inv.forEach(function(c){all+=c.total;
       h+='<div class="doc"><h3>請求書（下書き）　'+esc(c.cust)+' 御中　対象日 '+esc(dayText())+'</h3><div style="overflow:auto"><table><thead><tr><th>届け先</th><th>車両</th><th class="r">荷量(kg)</th><th>温度帯</th><th class="r">運賃</th><th class="r">温度帯割増</th><th class="r">時間指定</th><th class="r">金額</th></tr></thead><tbody>';
@@ -962,7 +966,7 @@ function renderAfter(){
 }
 function afterBook(){
   var wb=XLSX.utils.book_new(),r1=[['日付','車両','ドライバー','順','届け先','荷主','荷量(kg)','到着予定','実績','備考']],r2=[['荷主','届け先','車両','荷量(kg)','温度帯','運賃','温度帯割増','時間指定','金額','','荷主小計','消費税','請求金額']];
-  afterData().forEach(function(g){g.rows.forEach(function(r){var p=repOf(r.s.id);r1.push([dayText(),g.v.name,g.v.driver,r.n,r.s.name,custOf(r.s),r.s.w,hm(r.arrive),REPST[p.st],p.note])})});
+  afterData().forEach(function(g){g.rows.forEach(function(r){var p=repOf(r.s.id);r1.push([dayText(),g.v.name,g.v.driver,r.n,r.s.name,custOf(r.s),r.s.w,hm(r.arrive),REPST[repSt(p)],p.note])})});
   invoiceData().forEach(function(c){c.lines.forEach(function(l,k){r2.push([c.cust,l.s.name,l.v.name,l.s.w,TEMP[l.s.temp||0],l.f.base,l.f.tmp,l.f.tw,l.f.sum,'',k===0?c.sub:'',k===0?c.tax:'',k===0?c.total:''])})});
   [[r1,'日報'],[r2,'請求書下書き']].forEach(function(a){var ws=XLSX.utils.aoa_to_sheet(a[0]);XLSX.utils.book_append_sheet(wb,ws,a[1])});
   return wb;
@@ -973,7 +977,7 @@ document.addEventListener('click',function(e){var q=e.target.closest&&e.target.c
   if(q.hasAttribute('data-rt-add'))ORD.RT.push({cust:rtCusts()[0]||'',area:'',base:'',perKg:'',perKm:''});else ORD.RT.splice(+q.getAttribute('data-rt-del'),1);
   ordSave();renderAfter();
 });
-document.addEventListener('change',function(e){var t=e.target;if(!t.hasAttribute||!t.hasAttribute('data-rt')||!ORD)return;ordEns();
+document.addEventListener('change',function(e){var t=e.target;if(t.hasAttribute&&t.hasAttribute('data-only')){ONLYDONE=t.checked;renderAfter();return}if(!t.hasAttribute||!t.hasAttribute('data-rt')||!ORD)return;ordEns();
   var r=ORD.RT[+t.getAttribute('data-i')],f=t.getAttribute('data-rt');if(!r)return;
   r[f]=(f==='cust'||f==='area')?t.value.trim():(t.value===''?'':Math.max(0,parseFloat(t.value)||0));ordSave();renderAfter();
 });
@@ -986,8 +990,8 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 });
 document.addEventListener('change',function(e){var t=e.target;if(!t.closest||!t.closest('#after'))return;
   var k=t.getAttribute('data-rep'),r=t.getAttribute('data-rate');
-  if(k==='st'){repOf(+t.getAttribute('data-id')).st=+t.value;renderAfter()}
-  else if(k==='note'){repOf(+t.getAttribute('data-id')).note=t.value}
+  if(k==='st'){var pp=repOf(+t.getAttribute('data-id'));pp.st=+t.value;pp.m=pp.st===3?0:1;if(pp.st===3)pp.at='';renderAfter();if(typeof dpSave==='function')dpSave()}
+  else if(k==='note'){repOf(+t.getAttribute('data-id')).note=t.value;if(typeof dpSave==='function')dpSave()}
   else if(r){var v=parseFloat(t.value);RATE[r]=isFinite(v)&&v>=0?v:RATE[r];renderAfter()}
 });
 
@@ -1019,7 +1023,9 @@ function vhSample(){
 function ordEns(){if(!ORD)return;if(!ORD.VH)ORD.VH=vhSample();if(!ORD.RT)ORD.RT=[]}
 function nextId(a){return a.reduce(function(m,x){return Math.max(m,x.id)},0)+1}
 function pName(id){var p=ORD.P.filter(function(x){return x.id===+id})[0];return p?p.name:''}
-function vhBadge(i){var v=ORD&&ORD.VH&&ORD.VH[i];if(!v)return '';var t=vhSt(v);return t.c==='bad'?'<span class="badge ng">'+esc(t.t)+'</span>':''}
+function vhBadge(i){var v=ORD&&ORD.VH&&ORD.VH[i];if(!v)return '';var a=insState(v.shaken),b=insState(v.tenken),o='';
+  if(a.c==='bad'&&v.shaken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の車検の満了日が過ぎています">車検切れ</span>';
+  if(b.c==='bad'&&v.tenken)o+='<span class="badge ng" title="車両台帳（受発注・協力会社タブ）の定期点検の期限が過ぎています">点検期限切れ</span>';return o}
 function vhSt(v){
   var a=insState(v.shaken),b=insState(v.tenken),bad=a.c==='bad'||b.c==='bad',warnx=a.c==='warn'||b.c==='warn'||!v.shaken;
   var t=[];if(!v.shaken)t.push('車検日が未登録');else if(a.c==='bad')t.push('車検切れ');else if(a.c==='warn')t.push('車検 '+a.t);
@@ -1786,10 +1792,10 @@ function drvOpen(vi){
     var n=0;rt.forEach(function(id,k){var r=x.rows[k];
       if(id===0){h+='<div class="dc dsys">デポに戻って再積込（'+hm(r.arrive)+'着）</div>';return}
       n++;var s=S.stops[id];
-      var rp=(S.rep||{})[s.id]||{st:0,at:''},fin=rp.at||rp.st;
+      var rp=(S.rep||{})[s.id]||{st:3,at:''},es=repSt(rp),fin=(es===0||es===1);
       h+='<div class="dc'+(r.late?' dlate':'')+(fin?' ddone':'')+'"><div><span class="dn1">'+n+'</span> <b>'+esc(s.name)+'</b></div><div class="dt">'+hm(r.arrive)+' 着予定'+(r.late?'（時間指定に遅れます）':'')+'　'+s.w+'kg'+((s.tw0>0||s.tw1<1440)?'　指定 '+esc(twLabel(s)):'')+'</div>'+
         '<div class="dbtn"><a class="dmap" href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lon+'" target="_blank" rel="noopener">地図で開く</a>'+
-        (fin?'<span class="dfin">'+(rp.st===1?'不在・持戻り':'完了')+' '+esc(rp.at||'')+'</span> <button type="button" data-drv-undo="'+s.id+'">取り消し</button>':'<button type="button" class="primary" data-drv-done="'+s.id+'">完了</button> <button type="button" data-drv-fail="'+s.id+'">不在・持戻り</button>')+'</div></div>';
+        (fin?'<span class="dfin">'+(es===1?'不在・持戻り':'完了')+' '+esc(rp.at||'')+'</span> <button type="button" data-drv-undo="'+s.id+'">取り消し</button>':'<button type="button" class="primary" data-drv-done="'+s.id+'">完了</button> <button type="button" data-drv-fail="'+s.id+'">不在・持戻り</button>')+'</div></div>';
       if(x.slept&&k<rt.length-1){var nx=x.rows[k+1];if(nx&&r.dep<=x.restAt&&nx.arrive>=x.wakeAt)h+='<div class="dc dsys">宿泊（'+hm(x.restAt)+'〜'+hm(x.wakeAt)+'）</div>'}
     });
     h+='<div class="dc dsys">帰着予定 <b>'+hm(x.finish)+'</b>　走行 '+x.dist.toFixed(0)+'km</div>';
@@ -1806,8 +1812,8 @@ document.addEventListener('click',function(ev){
 document.addEventListener('click',function(ev){
   var t=ev.target&&ev.target.closest?ev.target.closest('[data-drv-done],[data-drv-fail],[data-drv-undo]'):null;if(!t||!S)return;
   var id=+(t.getAttribute('data-drv-done')||t.getAttribute('data-drv-fail')||t.getAttribute('data-drv-undo')),p=repOf(id),d=new Date();
-  if(t.hasAttribute('data-drv-undo')){p.at='';p.st=0}
-  else{p.at=pad(d.getHours())+':'+pad(d.getMinutes());p.st=t.hasAttribute('data-drv-fail')?1:0}
+  if(t.hasAttribute('data-drv-undo')){p.at='';p.st=3;p.m=0}
+  else{p.at=pad(d.getHours())+':'+pad(d.getMinutes());p.st=t.hasAttribute('data-drv-fail')?1:0;p.m=1}
   dpSave();drvOpen(DP.vi);if(typeof renderAfter==='function')renderAfter();
 });
 document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='drv-sel')drvOpen(+ev.target.value)});
