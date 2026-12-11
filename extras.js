@@ -189,15 +189,17 @@ window.gpBox=function(){
   });
   var cs=Object.keys(byC).map(function(k){return byC[k]}).sort(function(a,b){return (a.rev-a.cost)/(a.rev||1)-(b.rev-b.cost)/(b.rev||1)});
   var gp=tot.rev-tot.cost,gm=tot.rev?gp/tot.rev*100:0;
+  var lowC=cs.filter(function(c){return !c.rev||(c.rev-c.cost)/c.rev*100<G.target}),lowV=byV.filter(function(e){return !e.rev||(e.rev-e.cost)/e.rev*100<G.target});
   var h='<p class="small mut noprint">請求できる運賃（税抜）から、車両の走行費・人件費・高速代と、車両の固定経費（償却・保険・税・車検・管理など）を引いた目安です。荷主ごとの原価は、荷量×デポからの距離で按分しています。不在・中止の分は、運賃に入らず、原価だけが残ります。</p>'+
     '<div class="rate noprint"><div class="field"><label for="gp-h">高速代の単価（円/km）</label><input type="number" id="gp-h" data-gp="hwy" value="'+G.hwy+'"></div><div class="field"><label for="gp-v">車両の固定経費（円/台・日）</label><input type="number" id="gp-v" data-gp="veh" value="'+G.veh+'"></div><div class="field"><label for="gp-t">目標の粗利率（%）</label><input type="number" id="gp-t" data-gp="target" value="'+G.target+'"></div></div>'+
+    '<div class="note" style="margin:8px 0"><b>目標の粗利率 '+G.target+'% に対して</b>：全体は <b class="'+mclass(gm,G.target)+'">'+pct(gm)+'</b>（'+(gm>=G.target?'達成':'あと '+pct(G.target-gm)+' 足りません')+'）／届いていない荷主 <b class="'+(lowC.length?'bad':'good')+'">'+lowC.length+'社</b>／届いていない車両 <b class="'+(lowV.length?'bad':'good')+'">'+lowV.length+'台</b></div>'+
     '<div class="kpis"><div class="kpi"><div class="l">運賃の合計（税抜）</div><div class="v">'+yen(tot.rev)+'</div></div><div class="kpi"><div class="l">原価の合計</div><div class="v">'+yen(tot.cost)+'</div></div><div class="kpi"><div class="l">粗利</div><div class="v '+mclass(gm,G.target)+'">'+money(gp)+'</div><div class="d">粗利率 '+pct(gm)+'</div></div></div>'+
     '<h3>荷主別</h3><div style="overflow:auto"><table><thead><tr><th>荷主</th><th class="r">件数</th><th class="r">運賃</th><th class="r">原価（按分）</th><th class="r">粗利</th><th class="r">粗利率</th><th>見直しの目安</th></tr></thead><tbody>';
   cs.forEach(function(c){var m=c.rev?(c.rev-c.cost)/c.rev*100:-100,cl=mclass(m,G.target),need=c.cost/(1-G.target/100),up=c.rev?(need/c.rev-1)*100:null;
     h+='<tr><td>'+esc(c.cust)+'</td><td class="r">'+c.n+'</td><td class="r">'+yen(c.rev)+'</td><td class="r">'+yen(c.cost)+'</td><td class="r '+cl+'">'+money(c.rev-c.cost)+'</td><td class="r '+cl+'">'+pct(m)+'</td><td>'+(cl==='good'?'<span class="mut">目標を達成</span>':'目標'+G.target+'%にするには、運賃を'+(up==null?'見直し':'約 <b>+'+pct(up)+'</b>（+'+yen(need-c.rev)+'）')+'</td>')+'</tr>'});
-  h+='</tbody></table></div><h3 style="margin-top:12px">車両別</h3><div style="overflow:auto"><table><thead><tr><th>車両</th><th>ドライバー</th><th class="r">走行</th><th class="r">運賃</th><th class="r">原価</th><th class="r">粗利</th><th class="r">粗利率</th></tr></thead><tbody>';
+  h+='</tbody></table></div><h3 style="margin-top:12px">車両別</h3><div style="overflow:auto"><table><thead><tr><th>車両</th><th>ドライバー</th><th class="r">走行</th><th class="r">運賃</th><th class="r">原価</th><th class="r">粗利</th><th class="r">粗利率</th><th>目標との差</th></tr></thead><tbody>';
   byV.forEach(function(e){var m=e.rev?(e.rev-e.cost)/e.rev*100:-100,cl=mclass(m,G.target);
-    h+='<tr><td>'+esc(e.v.name)+'</td><td>'+esc(e.v.driver)+'</td><td class="r">'+Math.round(e.x.dist)+'km</td><td class="r">'+yen(e.rev)+'</td><td class="r">'+yen(e.cost)+'</td><td class="r '+cl+'">'+money(e.rev-e.cost)+'</td><td class="r '+cl+'">'+pct(m)+'</td></tr>'});
+    h+='<tr><td>'+esc(e.v.name)+'</td><td>'+esc(e.v.driver)+'</td><td class="r">'+Math.round(e.x.dist)+'km</td><td class="r">'+yen(e.rev)+'</td><td class="r">'+yen(e.cost)+'</td><td class="r '+cl+'">'+money(e.rev-e.cost)+'</td><td class="r '+cl+'">'+pct(m)+'</td><td class="'+cl+'">'+(m>=G.target?'達成':'あと '+pct(G.target-m)+'')+'</td></tr>'});
   h+='</tbody></table></div><p class="small mut">運賃は「日報・請求」の仮の料金表、原価の単価は配車タブの「計算の条件」と上の欄の仮の値です。お客様の実際の運賃表・燃料・高速・人件費に置き換えると、荷主ごとの採算の目安として使えます。</p>';
   return h;
 };
