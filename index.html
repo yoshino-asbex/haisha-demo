@@ -1022,10 +1022,38 @@ function chkBox(){
   return '<div class="doc"><h3>請求の確認　<span class="small mut">日報の実績・備考と運賃の設定から、請求前に見直す点を拾いました（'+it.length+'件）。最終の確認は経理の担当者が行います</span></h3><div style="overflow:auto"><table><thead><tr><th>区分</th><th>対象</th><th>内容</th></tr></thead><tbody>'+
    it.map(function(x){return '<tr><td class="'+(x.lv===2?'bad':x.lv===1?'warn':'mut')+'"><b>'+CHKLV[x.lv]+'</b></td><td>'+esc(x.w)+'</td><td>'+esc(x.m)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
 }
+/* ===== 運行記録の点検：その日の運行・日報から、運行管理者が見直す点を拾う ===== */
+function daysTo(d){if(!d)return null;return Math.round((new Date(d+'T00:00:00')-new Date(isoDay(new Date())+'T00:00:00'))/86400000)}
+function logItems(){
+  var it=[],add=function(lv,w,m){it.push({lv:lv,w:w,m:m})};
+  afterData().forEach(function(g){
+    var v=g.v,x=g.x,w=v.name+'（'+v.driver+'）',dl=driveLimit(v),ul=dutyLimit(v),d=(typeof drOf==='function')?drOf(v.driver):null,vh=(ORD&&ORD.VH)?ORD.VH[v.idx]:null;
+    if(x.drive>dl)add(2,w,'運転が'+dur(x.drive)+'で、1日の上限（'+dur(dl)+'）を超えています');
+    else if(x.drive>dl*0.9)add(1,w,'運転が'+dur(x.drive)+'で、上限（'+dur(dl)+'）に近づいています');
+    if(x.duty>ul)add(2,w,'拘束が'+dur(x.duty)+'で、上限（'+dur(ul)+'）を超えています');
+    else if(x.duty>ul*0.9)add(1,w,'拘束が'+dur(x.duty)+'で、上限（'+dur(ul)+'）に近づいています');
+    if(x.finish+660>opt.start+1440&&!x.slept)add(1,w,'帰着が'+hm(x.finish)+'で、休息11時間を空けると、翌日の始業（'+hm(opt.start)+'）に間に合いません');
+    g.rows.forEach(function(r){if(r.late)add(1,w+'・'+r.s.name,'到着予定が時間指定に遅れています（'+hm(r.arrive)+'）')});
+    if(d){[['免許',d.licExp],['適性診断',d.tekisei],['健康診断',d.kenko]].forEach(function(q){var n=daysTo(q[1]);if(n==null)return;if(n<0)add(2,w,q[0]+'が期限切れです（'+(-n)+'日前）');else if(n<=30)add(1,w,q[0]+'の期限まで、あと'+n+'日です')});
+      var lim=ORD&&ORD.gp&&ORD.gp.limH;if(lim&&d.cumH!=null&&d.cumH+x.duty/60>lim)add(1,w,'月の拘束時間が、この日で約'+Math.round(d.cumH+x.duty/60)+'時間になり、上限の目安（'+lim+'時間）を超えます')}
+    if(vh){[['車検',vh.shaken],['定期点検',vh.tenken]].forEach(function(q){var n=daysTo(q[1]);if(n==null)return;if(n<0)add(2,w,q[0]+'が期限切れです（'+(-n)+'日前）');else if(n<=30)add(1,w,q[0]+'の期限まで、あと'+n+'日です')})}
+    var un=0,nonote=[];g.rows.forEach(function(r){var p=repOf(r.s.id),st=repSt(p);if(st===3)un++;if((st===1||st===2)&&!String(p.note||'').trim())nonote.push(r.s.name)});
+    if(nonote.length)add(1,w,'不在・持戻り／中止の理由（備考）が空です：'+nonote.join('、'));
+    if(un)add(0,w,'完了報告がまだの届け先が'+un+'件あります（日報が未完成）');
+  });
+  return it.sort(function(a,b){return b.lv-a.lv});
+}
+function logBox(){
+  var it=logItems(),vs=afterData().length;
+  if(!vs)return '';
+  if(!it.length)return '<div class="doc"><h3>運行記録の点検</h3><p class="good"><b>見直す点は見つかりませんでした（'+vs+'台分）。</b></p><p class="small mut">運転・拘束時間、休息、時間指定の遅れ、ドライバーの書類、車検・点検、日報の記入を見ています。</p></div>';
+  return '<div class="doc"><h3>運行記録の点検　<span class="small mut">その日の運行と日報から、見直す点を拾いました（'+it.length+'件）。判断は運行管理者が行います</span></h3><div style="overflow:auto"><table><thead><tr><th>区分</th><th>対象</th><th>内容</th></tr></thead><tbody>'+
+   it.map(function(x){return '<tr><td class="'+(x.lv===2?'bad':x.lv===1?'warn':'mut')+'"><b>'+CHKLV[x.lv]+'</b></td><td>'+esc(x.w)+'</td><td>'+esc(x.m)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+}
 function renderAfter(){
   var el=$('after');if(!el||!S)return;
   var g=afterData(),h='<h2>配車のあとの業務（デモ）：日報と請求書の下書き</h2><p class="small mut noprint">上の配車結果から、日報と請求書を自動で下書きします。日報で「不在・持戻り」にした届け先は、請求書から自動的に外れます。料金表と荷主名は、デモ用の仮の設定です。</p>'+
-   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><button class="tab" type="button" data-av="chk" aria-pressed="'+(AFTER_VIEW==='chk')+'">請求の確認'+(function(){var n=chkItems().filter(function(x){return x.lv>0}).length;return n?'（'+n+'件）':''})()+'</button><button class="tab" type="button" data-av="gp" aria-pressed="'+(AFTER_VIEW==='gp')+'">粗利（荷主別・車両別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
+   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><button class="tab" type="button" data-av="log" aria-pressed="'+(AFTER_VIEW==='log')+'">運行記録の点検'+(function(){var n=logItems().filter(function(x){return x.lv>0}).length;return n?'（'+n+'件）':''})()+'</button><button class="tab" type="button" data-av="chk" aria-pressed="'+(AFTER_VIEW==='chk')+'">請求の確認'+(function(){var n=chkItems().filter(function(x){return x.lv>0}).length;return n?'（'+n+'件）':''})()+'</button><button class="tab" type="button" data-av="gp" aria-pressed="'+(AFTER_VIEW==='gp')+'">粗利（荷主別・車両別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
   if(!g.length){el.innerHTML=h+'<p class="small mut">配車結果がまだありません。</p>';return}
   var cnt=[0,0,0,0];g.forEach(function(d){d.rows.forEach(function(r){cnt[repSt(repOf(r.s.id))]++})});
   h+='<p class="small noprint">配送結果：<b class="good">完了 '+cnt[0]+'件</b>／未報告 '+cnt[3]+'件／<b class="'+(cnt[1]?'bad':'mut')+'">不在・持戻り '+cnt[1]+'件</b>／中止 '+cnt[2]+'件　<span class="mut">（ドライバー画面の「完了」か、下の「実績」で変わります）</span></p>';
@@ -1037,6 +1065,8 @@ function renderAfter(){
         h+='<tr><td>'+r.n+'</td><td>'+esc(r.s.name)+'</td><td>'+esc(custOf(r.s))+'</td><td class="r">'+r.s.w+'</td><td>'+hm(r.arrive)+(r.late?' <span class="bad">遅れ</span>':'')+'</td><td><select data-rep="st" data-id="'+r.s.id+'" aria-label="配送結果">'+o+'</select></td><td>'+(p.at?esc(p.at):'<span class="mut">—</span>')+'</td><td><input type="text" data-rep="note" data-id="'+r.s.id+'" value="'+esc(p.note)+'" aria-label="備考"></td></tr>'});
       h+='</tbody></table></div><div class="small mut" style="margin-top:6px">運転者の署名：＿＿＿＿＿＿＿＿＿＿　　運行管理者の確認：＿＿＿＿＿＿＿＿＿＿</div></div>';
     });
+  }else if(AFTER_VIEW==='log'){
+    h+=logBox();
   }else if(AFTER_VIEW==='chk'){
     h+=chkBox();
   }else if(AFTER_VIEW==='gp'){
@@ -1075,7 +1105,7 @@ document.addEventListener('change',function(e){var t=e.target;if(t.hasAttribute&
 });
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-av]');if(!b||!$('after').contains(b))return;
   var a=b.getAttribute('data-av');
-  if(a==='rep'||a==='inv'||a==='gp'||a==='chk'){AFTER_VIEW=a;renderAfter()}
+  if(a==='rep'||a==='inv'||a==='gp'||a==='chk'||a==='log'){AFTER_VIEW=a;renderAfter()}
   else if(a==='print'){document.body.setAttribute('data-pr','after');window.print()}
   else if(a==='csv'){var rows=[['荷主','届け先','車両','荷量(kg)','運賃','温度帯割増','時間指定','金額','小計','消費税','合計']];invoiceData().forEach(function(c){c.lines.forEach(function(l,k){rows.push([c.cust,l.s.name,l.v.name,l.s.w,l.f.base,l.f.tmp,l.f.tw,l.f.sum,k===0?c.sub:'',k===0?c.tax:'',k===0?c.total:''])})});saveBlob('請求データ_'+stamp()+'.csv',new Blob(['\ufeff'+rows.map(function(r){return r.map(csvEsc).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}))}
   else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(afterBook(),'日報・請求書下書き_'+stamp()+'.xlsx')}
