@@ -286,6 +286,7 @@ body{padding-top:0}
   </div>
 
 
+  <div class="card noprint" id="daysum" hidden style="margin-bottom:12px"></div>
   <div class="grid">
     <div class="left"><div class="card" id="map"></div></div>
     <div class="right">
@@ -493,7 +494,7 @@ function renderAssumptions(){
 }
 var DAYS=null,curDay=0;
 function dayStash(){if(!DAYS)return;var d=DAYS[curDay];d.S=S;d.plans={auto:plans.auto,man:plans.man};d.sel=sel;d.edited=edited}
-function dayLoadRaw(i){curDay=i;var d=DAYS[i];S=d.S;plans.auto=d.plans.auto;plans.man=d.plans.man;sel=d.sel||0;edited=!!d.edited}
+function dayLoadRaw(i){curDay=i;var d=DAYS[i];if(d.date)DP.src={date:d.date,all:!!d.all};S=d.S;plans.auto=d.plans.auto;plans.man=d.plans.man;sel=d.sel||0;edited=!!d.edited}
 function allScenarios(){if(!DAYS)return [S];dayStash();return DAYS.map(function(d){return d.S})}
 function rebuildAll(lk){
   if(!DAYS){S=buildScenario(S.seed,S.stops,S.vehicles,S.source||'import');S.locks=lk;plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;return}
@@ -808,7 +809,7 @@ function render(){
    kpi('平均積載率',Math.round(t.rate*100),'%','<span class="mut">使用車両の積載量に対して</span>')+
    kpi('条件違反',t.viol,'件','<span class="'+vc+'">'+(t.viol?'遅れ・超過・未割当の合計':'時間指定・積載・拘束・運転・車両の上限すべてOK')+'</span>')+
    '</div>';
-  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderAfter();renderOps();if(typeof renderXtra==='function')renderXtra();if(CFG.osrm)loadGeoms();
+  lastCur=cur;renderMap(cur);renderVeh(cur);renderDetail(cur);renderAssumptions();renderDays();renderDaySum();renderAfter();renderOps();if(typeof renderXtra==='function')renderXtra();if(CFG.osrm)loadGeoms();
 }
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
@@ -1253,9 +1254,10 @@ function plnHoldBox(){
   return h+'</tbody></table></div>'+(hs.length>6?'<div class="small mut">ほか '+(hs.length-6)+'件の仮押さえは、「案件の一覧」にあります。</div>':'')+'</div>';
 }
 var PL_XY={};PLACES_TAKA.forEach(function(q){PL_XY[q[0]]=q});
-function plnToDispatch(date,all,quiet){
+/* 先の受注の1日分から、配車の場面（S）を作る。作れない時は {err:理由} を返す */
+function plnBuild(date,all){
   var jobs=PLN.J.filter(function(x){return x.date===date&&(all||x.st==='確定')});
-  if(!jobs.length){PLN_NOTE=mdw(date)+'に、'+(all?'':'確定した')+'案件がありません。';return}
+  if(!jobs.length)return {err:mdw(date)+'に、'+(all?'':'確定した')+'案件がありません。'};
   regionSwitch('taka');
   var nv=Math.max(1,Math.min(30,PLN.fleet)),V=[],crane=[],i;
   for(i=0;i<nv;i++){var sp=FLEET_TAKA[i%FLEET_TAKA.length];V.push(mkVehicle(i,!!sp.big,0,sp));if(sp.crane)crane.push(i)}
@@ -1268,12 +1270,56 @@ function plnToDispatch(date,all,quiet){
       if(x.veh>0&&x.veh<=nv)o.allow=[x.veh-1];else if(/ユニック/.test(x.cargo)&&crane.length)o.allow=crane.slice();
       stops.push(o)})
   });
-  if(stops.length<2){PLN_NOTE='区間の行き先が地図にありません（例：多可→岡山・倉敷）。区間を「多可→（地名）」の形で入力してください。';return}
-  $('st').value='420';readOpt();DAYS=null;curDay=0;
-  S=buildScenario(1,stops,V,'plan');DP.src={date:date,all:!!all};plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';setSampleMode(false);
-  $('sub').textContent='先の受注から作成：'+mdw(date)+'の'+(all?'確定・仮押さえ':'確定')+'の案件 '+jobs.length+'件（配送先 '+(stops.length-1)+'か所）・車両 '+nv+'台'+(skip.length?'　※地図にない行き先は除きました：'+skip.join('、'):'')+'。担当車両が決まっている案件は、その車両に固定しています。';
+  if(stops.length<2)return {err:'区間の行き先が地図にありません（例：多可→岡山・倉敷）。区間を「多可→（地名）」の形で入力してください。'};
+  $('st').value='420';readOpt();
+  return {S:buildScenario(1,stops,V,'plan'),jobs:jobs,skip:skip,nv:nv,nStops:stops.length-1};
+}
+function plnToDispatch(date,all,quiet){
+  var b=plnBuild(date,all);if(b.err){PLN_NOTE=b.err;return}
+  DAYS=null;curDay=0;
+  S=b.S;DP.src={date:date,all:!!all};plans.man=manualPlan(S,opt);plans.auto=clonePlan(plans.man);edited=false;sel=0;mode='man';setSampleMode(false);
+  $('sub').textContent='先の受注から作成：'+mdw(date)+'の'+(all?'確定・仮押さえ':'確定')+'の案件 '+b.jobs.length+'件（配送先 '+b.nStops+'か所）・車両 '+b.nv+'台'+(b.skip.length?'　※地図にない行き先は除きました：'+b.skip.join('、'):'')+'。担当車両が決まっている案件は、その車両に固定しています。';
   if(quiet){render();return true}showTab('dispatch');render();run();window.scrollTo({top:0,behavior:'smooth'});
 }
+/* 先の日をまとめて組む：今日以降で案件のある日を、日ごとに別々に自動配車する */
+function daySumOf(plan){var c=evalPlan(plan);return {cost:Math.round(c.t.cost),dist:Math.round(c.t.dist),used:c.t.used,viol:c.t.viol,un:plan.un.length}}
+async function plnToDispatchAll(all){
+  if(solving)return;
+  var today=addDays(0),ds=[];
+  PLN.J.forEach(function(x){if(x.date>=today&&(all||x.st==='確定')&&ds.indexOf(x.date)<0)ds.push(x.date)});
+  ds.sort();ds=ds.slice(0,31);
+  if(!ds.length){PLN_NOTE='まとめて組める日（今日以降で、'+(all?'':'確定した')+'案件がある日）がありません。';return}
+  var days=[],skipped=[];
+  ds.forEach(function(d){var b=plnBuild(d,all);if(b.err){skipped.push(mdw(d));return}
+    var m=manualPlan(b.S,opt);days.push({label:mdw(d),date:d,all:!!all,n:b.jobs.length,S:b.S,plans:{man:m,auto:clonePlan(m)},sel:0,edited:false,solved:false,sum:null})});
+  if(!days.length){PLN_NOTE='配車を組める日がありませんでした（区間の行き先が地図にない案件のみ）。';return}
+  DAYS=days;curDay=0;dayLoadRaw(0);mode='man';setSampleMode(false);
+  $('sub').textContent='先の受注から、'+days.length+'日分をまとめて作成：今日以降の'+(all?'確定・仮押さえ':'確定')+'の案件。日ごとに別々に組んでいます（日をまたぐ車両・ドライバーの調整はしていません）。'+(skipped.length?'　※組めなかった日：'+skipped.join('、'):'');
+  showTab('dispatch');render();
+  for(var i=0;i<DAYS.length;i++){
+    $('hint').textContent='日ごとに組んでいます（'+(i+1)+'／'+DAYS.length+'日）…';
+    dayStash();dayLoadRaw(i);render();await run();dayStash();
+  }
+  dayLoadRaw(0);render();renderDays();window.scrollTo({top:0,behavior:'smooth'});
+}
+function renderDaySum(){
+  var el=$('daysum');if(!el)return;
+  if(!DAYS||DAYS.length<2||!DAYS[0].date){el.hidden=true;return}
+  el.hidden=false;
+  var tot={cost:0,dist:0,viol:0},h='<h2 style="margin:0 0 6px">日ごとの配車結果<small>先の受注から、日ごとに別々に自動で組んだ結果です</small></h2><div style="overflow:auto"><table><thead><tr><th>日</th><th>案件</th><th>使う車両</th><th>走行距離</th><th>概算費用</th><th>条件違反</th><th class="noprint"></th></tr></thead><tbody>';
+  DAYS.forEach(function(d,i){
+    var sm=(i===curDay&&d.solved)?daySumOf(plans[mode]):d.sum;
+    if(sm){tot.cost+=sm.cost;tot.dist+=sm.dist;tot.viol+=sm.viol}
+    h+='<tr'+(i===curDay?' style="background:var(--map-bg)"':'')+'><td>'+esc(d.label)+'</td><td class="r">'+d.n+'件</td>'+
+      (sm?'<td class="r">'+sm.used+'／'+d.S.vehicles.length+'台</td><td class="r">'+sm.dist+'km</td><td class="r">'+yen(sm.cost)+'</td><td class="'+(sm.viol?'bad':'good')+'">'+(sm.viol?sm.viol+'件'+(sm.un?'（未割当'+sm.un+'件）':''):'なし')+'</td>':'<td colspan="4" class="mut">'+(d.solved?'':'未計算')+'</td>')+
+      '<td class="noprint"><button type="button" data-day-go="'+i+'"'+(i===curDay?' disabled':'')+'>'+(i===curDay?'表示中':'開く')+'</button></td></tr>'});
+  h+='</tbody><tfoot><tr><td colspan="3"><b>合計</b></td><td class="r"><b>'+tot.dist+'km</b></td><td class="r"><b>'+yen(tot.cost)+'</b></td><td class="'+(tot.viol?'bad':'good')+'"><b>'+(tot.viol?tot.viol+'件':'なし')+'</b></td><td class="noprint"></td></tr></tfoot></table></div>'+
+    '<div class="small mut" style="margin-top:6px">条件違反のある日は、「開く」で、車両の付け替えや外注・日程の調整を検討します。日をまたぐ車両・ドライバーの調整（前の日の夜に着いた車を、次の朝に使う等）は、まだ入っていません。</div>';
+  el.innerHTML=h;
+}
+document.addEventListener('click',async function(e){var b=e.target.closest&&e.target.closest('[data-day-go]');if(!b)return;
+  if(solving||!DAYS)return;dayStash();dayLoadRaw(+b.getAttribute('data-day-go'));render();if(!DAYS[curDay].solved)await run();
+});
 function plnLoad(){try{var t=JSON.parse(localStorage.getItem(PLN_KEY));if(t&&t.J&&t.C&&t.L){PLN=t;return}}catch(e){}PLN=plnSample()}
 function plnSave(){try{localStorage.setItem(PLN_KEY,JSON.stringify(PLN))}catch(e){}}
 function pCust(id){return PLN.C.filter(function(c){return c.id===+id})[0]||{id:0,n:'（荷主）',via:'電話',who:'',tel:'',fax:''}}
@@ -1346,7 +1392,7 @@ function renderPlan(){
       var wF=Math.min(100,uu.f/PLN.fleet*100),wT=Math.min(100-wF,uu.t/PLN.fleet*100);
       h+='<button type="button" class="pcell'+(dd<today?' past':'')+(dd===today?' today':'')+(lv2!=='ok'?' '+lv2:'')+'" data-pa="day" data-d="'+dd+'" aria-pressed="'+(dd===PLN_SEL)+'"><b>'+(+dd.slice(5,7))+'/'+(+dd.slice(8))+'</b><div class="pbar"><i class="fix" style="width:'+wF+'%"></i><i class="tmp" style="width:'+wT+'%"></i></div><span class="small '+(lv2==='bad'?'bad':lv2==='warn'?'warn':'mut')+'">'+(cnt?cnt+'件'+(tp?'（仮'+tp+'）':''):'—')+(lv2==='bad'?' 超過':lv2==='warn'?' 混雑':'')+'</span></button>'}
     var dl=PLN.J.filter(function(x){return x.date===PLN_SEL});
-    h+='</div><h3 style="margin-top:12px">'+mdw(PLN_SEL)+'の案件　<span class="small mut">'+plnUnits(PLN_SEL).u+'／'+PLN.fleet+'台分</span></h3>'+plnTable(dl)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+PLN_SEL+'">この日に案件を追加</button> <button type="button" data-pa="todisp" data-m="fix" data-d="'+PLN_SEL+'">この日の確定分で配車を組む</button> <button type="button" data-pa="todisp" data-m="all" data-d="'+PLN_SEL+'">仮押さえも含めて配車を組む</button></p>';
+    h+='</div><h3 style="margin-top:12px">'+mdw(PLN_SEL)+'の案件　<span class="small mut">'+plnUnits(PLN_SEL).u+'／'+PLN.fleet+'台分</span></h3>'+plnTable(dl)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+PLN_SEL+'">この日に案件を追加</button> <button type="button" data-pa="todisp" data-m="fix" data-d="'+PLN_SEL+'">この日の確定分で配車を組む</button> <button type="button" data-pa="todisp" data-m="all" data-d="'+PLN_SEL+'">仮押さえも含めて配車を組む</button></p><p class="noprint"><button type="button" class="primary" data-pa="todispall" data-m="fix">先の日をまとめて配車（確定分）</button> <button type="button" data-pa="todispall" data-m="all">仮押さえも含めてまとめて配車</button> <span class="small mut">今日以降で案件のある日を、日ごとに自動で組みます</span></p>';
   }else if(PLN_VIEW==='list'){
     var all=PLN.J.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:slotU(b.slot)-slotU(a.slot)});
     h+=plnTable(all)+'<p class="noprint"><button type="button" data-pa="add" data-d="'+addDays(14)+'">案件を追加</button></p>'+plnCusBox()+'<p class="small mut">日付・数量・時間帯・状態・担当車両を変えると、「変更と連絡」に記録され、影響と連絡の文面が出ます。</p>';
@@ -1432,6 +1478,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   else if(a==='day'){PLN_SEL=b.getAttribute('data-d');PLN_VIEW='cal'}
   else if(a==='add'){var d=b.getAttribute('data-d')||addDays(7),x={id:nextId(PLN.J),date:d,cust:PLN.C[0].id,route:'多可→（区間を入力）',cargo:'',kg:1000,slot:'終日',st:'仮',veh:0,until:shiftIso(d,-3)<addDays(0)?addDays(0):shiftIso(d,-3)};PLN.J.push(x);plnLog('new',x,'',d);PLN_NOTE='案件を追加しました。区間などを入力してください。「変更と連絡」に記録されています。'}
   else if(a==='add-cus'){PLN.C.push({id:nextId(PLN.C),n:'新しい荷主',via:'電話',who:'',tel:'',fax:'',mail:''})}
+  else if(a==='todispall'){plnToDispatchAll(b.getAttribute('data-m')==='all').then(function(){if(PLN_NOTE){plnSave();renderPlan()}});return}
   else if(a==='todisp'){plnToDispatch(b.getAttribute('data-d'),b.getAttribute('data-m')==='all');if(PLN_NOTE){plnSave();renderPlan()}return}
   else if(a==='confirm'){var cx=PLN.J.filter(function(z){return z.id===i})[0];if(!cx)return;cx.st='確定';plnLog('st',cx,'仮','確定');PLN_NOTE='確定にしました。「変更と連絡」に、荷主とドライバーへの連絡の文面が出ています。'}
   else if(a==='cancel'||a==='release'){var y=PLN.J.filter(function(z){return z.id===i})[0];if(!y)return;if(!confirm((a==='release'?'この仮押さえを解放します（案件はキャンセル扱い）。':'この案件をキャンセルします。「変更と連絡」に記録されます。よろしいですか？')))return;plnLog('cancel',y,'','');PLN.J=PLN.J.filter(function(z){return z.id!==i});PLN_NOTE='キャンセルを記録しました。「変更と連絡」に、影響と連絡の文面が出ています。'}
@@ -1822,7 +1869,7 @@ async function run(){
   var S0=S;plans.man=manualPlan(S,opt);
   var res=await solveParallel(S,opt,function(p){b.textContent='計算中… '+Math.round(p*100)+'%'},plans.auto);
   if(S!==S0){b.disabled=false;b.textContent='自動配車を実行';solving=false;return}
-  plans.auto=res;edited=false;mode='auto';if(DAYS)DAYS[curDay].solved=true;b.disabled=false;b.textContent='自動配車を実行';solving=false;
+  plans.auto=res;edited=false;mode='auto';if(DAYS){DAYS[curDay].solved=true;DAYS[curDay].sum=daySumOf(plans.auto)}b.disabled=false;b.textContent='自動配車を実行';solving=false;
   var best=0,bn=-1;res.routes.forEach(function(r,i){if(r.length>bn){bn=r.length;best=i}});sel=best;render();dpSave();
 }
 $('run').addEventListener('click',run);
