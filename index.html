@@ -655,19 +655,29 @@ function simulate(route,veh,S,opt,withEv){
 }
 
 /* ===== 配送できなかった理由 ===== */
-function reasonFor(id){
-  var s=S.stops[id],c={},any=false;
-  S.vehicles.forEach(function(v){
+function reasonFor(id){return reasonInfo(id).text}
+/* 未割当の理由（数字つき）と、泊まり運行にすれば組める車両（あれば） */
+function reasonInfo(id){
+  var s=S.stops[id],c={},any=false,best=null,night=-1;
+  S.vehicles.forEach(function(v,vi){
     if(v.usable===false){c.unuse=1;return}
     if(!allowOk(v,s)){c.allow=1;return}
     if(!tempOk(v,s)){c.temp=1;return}
     var x=simulate([id],v,S,opt);
     if(x.feasible){any=true;return}
     if(x.over||x.volOver)c.load=1;if(x.lateN)c.tw=1;if(x.dutyOver||x.driveOver)c.duty=1;if(x.distOver||x.stopsOver)c.lim=1;
+    if(x.dutyOver||x.driveOver){var r=Math.max(x.drive/driveLimit(v),x.duty/dutyLimit(v));if(!best||r<best.r)best={r:r,x:x,v:v}}
+    if(!(v.nights>=1)&&night<0&&!x.lateN&&!x.over&&!x.volOver){var y=simulate([id],Object.assign({},v,{nights:1}),S,opt);if(y.feasible)night=vi}
   });
-  if(any)return '単独なら配送できますが、他の配送との兼ね合いで入りませんでした（車両の台数・時間・積載の余裕が足りません）';
+  var t=reasonText(c,any);
+  if(c.duty&&best){var x=best.x,v=best.v,over=x.driveOver||x.drive>driveLimit(v);
+    t=t.replace('拘束・運転時間の上限を超えます',(over?'日帰りだと運転が '+dur(x.drive)+'（上限 '+dur(driveLimit(v))+'）':'日帰りだと拘束が '+dur(x.duty)+'（上限 '+dur(dutyLimit(v))+'）')+'で、上限を超えます（'+v.name+'・走行 '+Math.round(x.dist)+'km）')}
+  return {text:t,night:night}
+}
+function reasonText(c,any){
+  if(any)return REASON_ANY;
   var m=[];
-  if(c.allow)m.push('指定された車両・担当エリアに合う車両がありません');
+  if(c.allow&&!(c.load||c.tw||c.duty||c.lim))m.push('指定された車両・担当エリアに合う車両がありません');
   if(c.temp)m.push('温度帯に対応する車両がありません');
   if(c.load)m.push('荷量が車両の積載量（積載率の上限）を超えます');
   if(c.tw)m.push('時間指定に間に合う車両がありません');
@@ -676,6 +686,7 @@ function reasonFor(id){
   if(!m.length&&c.unuse)m.push('使える車両がありません（使用しない設定）');
   return m.join('／')||'条件を満たす車両がありません';
 }
+var REASON_ANY='単独なら配送できますが、他の配送との兼ね合いで入りませんでした（車両の台数・時間・積載の余裕が足りません）';
 
 /* ===== 自動配車（挿入法＋焼きなまし） ===== */
 function solve(S,opt,onProg,prev){
@@ -1752,10 +1763,11 @@ function renderDetail(cur){
   }
   h+='</tbody></table></div>';
   if(auto)h+='<p class="small noprint">'+(lockN?'固定中：'+lockN+'件　<button type="button" data-act="unlockall">すべて解除</button> ':'')+'<button type="button" data-act="lockall">いまの割当をすべて固定</button><span class="mut">　固定してから配送先や条件を変えて再計算すると、追加分だけを組み直せます</span></p>';
-  if(P.un.length){h+='<h2 style="margin-top:12px">未割当の配送先とその理由</h2><div class="tblwrap"><table><thead><tr><th>届け先</th><th class="r">荷量</th><th>理由</th><th>担当にする</th></tr></thead><tbody>'+P.un.map(function(id){return '<tr><td class="name">'+esc(S.stops[id].name)+'</td><td class="r">'+S.stops[id].w+'kg</td><td class="name">'+esc(reasonFor(id))+'</td><td><select data-act="move" data-id="'+id+'"><option value="un" selected>未割当</option>'+S.vehicles.map(function(w,i){return w.usable===false?'':'<option value="'+i+'">'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</tbody></table></div>'}
+  if(P.un.length){h+='<h2 style="margin-top:12px">未割当の配送先とその理由</h2><div class="tblwrap"><table><thead><tr><th>届け先</th><th class="r">荷量</th><th>理由</th><th>担当にする</th></tr></thead><tbody>'+P.un.map(function(id){return '<tr><td class="name">'+esc(S.stops[id].name)+'</td><td class="r">'+S.stops[id].w+'kg</td><td class="name">'+reasonCell(id)+'</td><td><select data-act="move" data-id="'+id+'"><option value="un" selected>未割当</option>'+S.vehicles.map(function(w,i){return w.usable===false?'':'<option value="'+i+'">'+w.name+(w.temp?'（'+TEMP[w.temp]+'）':'')+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</tbody></table></div>'}
   h+=limitEditor(v);
   $('detail').innerHTML=h;
 }
+function reasonCell(id){var r=reasonInfo(id);return esc(r.text)+(r.night>=0?'<div style="margin-top:4px"><button type="button" class="noprint" data-act="nightfor" data-v="'+r.night+'">'+esc(S.vehicles[r.night].name)+'を泊まり運行にして組み直す</button> <span class="mut small">（1泊まで・翌日は休息11時間）</span></div>':'')}
 var LIMF=[['trips','回転数（空欄は1回）'],['maxDist','最大走行距離(km)'],['minDist','最小走行距離(km)'],['maxStops','最大件数'],['minStops','最小件数'],['maxLoad','最大積載率(%)'],['minLoad','最小積載率(%)'],['contMax','連続運転の上限(時間)',60],['contBrk','連続運転後の休憩(分)'],['nights','泊まり運行（1=1泊まで可）']];
 
 /* ===== 手動調整 ===== */
@@ -1771,6 +1783,7 @@ document.addEventListener('click',function(e){
   else if(a==='unlockall'){S.locks={};render()}
   else if(a==='lockall'){plans.auto.routes.forEach(function(r,vi){r.forEach(function(id){if(id)S.locks[id]=vi})});render()}
   else if(a==='vlim'){applyLimits()}
+  else if(a==='nightfor'){var nv=S.vehicles[+el.getAttribute('data-v')];if(nv){nv.nights=1;rerun()}}
 });
 function applyLimits(){
   var v=S.vehicles[sel];if(!v)return;
