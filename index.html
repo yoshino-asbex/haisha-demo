@@ -286,6 +286,7 @@ body{padding-top:0}
   </div>
 
 
+  <div class="card noprint" id="stale" hidden style="margin-bottom:12px;border-color:var(--bad)" role="alert"><b class="bad">条件を変更しました。まだ計算に反映されていません（画面の数字は、変更前のままです）。</b> <button type="button" id="stale-go">この条件で再計算する</button></div>
   <div class="card noprint" id="daysum" hidden style="margin-bottom:12px"></div>
   <div class="grid">
     <div class="left"><div class="card" id="map"></div></div>
@@ -1732,7 +1733,11 @@ function renderVeh(cur){
   $('veh').innerHTML=h;
 }
 
-function limitEditor(v){
+function staleShow(on){var e=$('stale');if(e)e.hidden=!on}
+document.addEventListener('input',function(e){var t=e.target;if(t&&t.id&&t.id.indexOf('vl-')===0)staleShow(true)});
+document.addEventListener('change',function(e){var t=e.target;if(t&&t.id&&t.id.indexOf('vl-')===0)staleShow(true)});
+document.addEventListener('click',function(e){var t=e.target;if(t&&t.id==='stale-go'){staleShow(false);applyLimits()}});
+function limitEditor(v){staleShow(false);
   var fs=LIMF.map(function(f){var val=v[f[0]];val=vnum(val)?(f[3]?val/f[3]:val):'';
     return '<div class="field"><label for="vl-'+f[0]+'">'+f[1]+'</label><input id="vl-'+f[0]+'" type="number" min="0" step="'+(f[3]?0.5:1)+'" value="'+val+'" placeholder="制限なし"></div>'}).join('');
   var extra='<div class="field"><label for="vl-areas">担当エリア（カンマ区切り）</label><input id="vl-areas" type="text" value="'+esc((v.areas||[]).join(','))+'" placeholder="制限なし"></div>';
