@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>自動配車デモ</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <style>
 /* Layout: sticky map on the left, KPI strip + vehicle timelines + driving order sheet on the right */
 :root{
@@ -88,6 +89,17 @@ button:disabled{opacity:.6;cursor:progress}
 .card h2{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
 .card h2 small{font-weight:400;color:var(--muted);font-size:11px}
 svg.map{display:block;width:100%;height:auto;background:var(--map-bg);border-radius:6px}
+.lmap{height:460px;width:100%;border-radius:6px;position:relative;z-index:0;isolation:isolate;background:var(--map-bg)}
+.lmi{background:none;border:0}
+.lmd{box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 10px/1 sans-serif;color:#fff;cursor:default}
+.lmdep{width:18px;height:18px;border-radius:3px;background:var(--ink);position:relative}
+.lmdep span{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 11px/1.2 sans-serif;color:var(--ink);text-shadow:-1px -1px 0 var(--surface),1px -1px 0 var(--surface),-1px 1px 0 var(--surface),1px 1px 0 var(--surface)}
+.lmlab{position:absolute;white-space:nowrap;transform:translate(6px,-14px);font:700 11px/1.2 sans-serif;color:#1f2937;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;pointer-events:none}
+.lmfit a{width:auto!important;padding:0 8px;font-size:12px}
+.lmap .leaflet-tooltip{font-size:12px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .lmap .leaflet-tile-pane{filter:brightness(.62) contrast(1.05)}}
+:root[data-theme="dark"] .lmap .leaflet-tile-pane{filter:brightness(.62) contrast(1.05)}
+@media print{.lmap .leaflet-control-container{display:none}.lmap{height:300px}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .basemap{filter:brightness(.62) contrast(1.05)}}
 :root[data-theme="dark"] .basemap{filter:brightness(.62) contrast(1.05)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
@@ -427,6 +439,8 @@ body{padding-top:0}
   </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="map.js"></script>
 <script>
 /* ===== 定数 ===== */
 var SPEED=28, ROAD=1.3, LOAD_MIN=30, LUNCH_MIN=60, LUNCH_FROM=690, BREAK_MIN=30, CONT_MAX=240, MAX_DRIVE=540;
@@ -1489,22 +1503,18 @@ function updateOps(){
   tr.forEach(function(t){done+=t.done;tot+=t.total;if(t.state==='走行中'||t.state==='帰着中')run++;if(t.state==='荷降ろし中'||t.state==='積込中')unl++;if(t.state==='帰着済み')home++;late+=t.late.length});
   $('ops-kpi').innerHTML='<div class="kpis"><div class="kpi"><div class="l">配送済み</div><div class="v">'+done+'<small>/ '+tot+'件</small></div></div><div class="kpi"><div class="l">走行中</div><div class="v">'+run+'<small>台</small></div></div><div class="kpi"><div class="l">荷降ろし・積込中</div><div class="v">'+unl+'<small>台</small></div></div><div class="kpi"><div class="l">帰着済み</div><div class="v">'+home+'<small>/ '+tr.length+'台</small></div></div><div class="kpi"><div class="l">遅れ見込み</div><div class="v '+(late?'bad':'good')+'">'+late+'<small>件</small></div></div></div>';
   // map
-  var W=600,V=mapView(),H=Math.round(V.h*W/V.w),k=W/V.w,g='';
-  var X=function(p){return ((mx(p.lon)-V.x0)*k).toFixed(1)},Y=function(p){return ((my(p.lat)-V.y0)*k).toFixed(1)};
-  if(V.base)g+='<image href="'+V.img+'" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>'+mapLabels(X,Y);
-  else{for(var gx=0;gx<=W;gx+=60)g+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="var(--map-grid)"/>';for(var gy=0;gy<=H;gy+=60)g+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="var(--map-grid)"/>'}
-  var lines='',dots='',cars='';
+  var items=[],pts=S.stops.map(function(p){return [p.lat,p.lon]}),ll=function(p){return [p.lat,p.lon]};
   tr.forEach(function(t){var v=t.v,rt=plans[mode].routes[t.i],x=cur.per[t.i],DP=S.stops[homeOf(v,S)];
-    var plan=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]).map(function(p){return X(p)+','+Y(p)}).join(' ');
-    lines+='<polyline points="'+plan+'" fill="none" stroke="'+v.color+'" stroke-width="1.5" opacity=".28" stroke-dasharray="4 4"/>';
-    lines+='<polyline points="'+t.trail.map(function(p){return X(p)+','+Y(p)}).join(' ')+'" fill="none" stroke="'+v.color+'" stroke-width="3.5" opacity=".95" stroke-linejoin="round"/>';
+    items.push({k:'line',pts:[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]).map(ll),color:v.color,w:1.5,op:.28,dash:'4 4'});
+    items.push({k:'line',pts:t.trail.map(ll),color:v.color,w:3.5,op:.95,dash:null});
     rt.forEach(function(id,kk){if(id===0)return;var s2=S.stops[id],dn=opsSh(t.i,x.rows[kk].dep)<=T,lt=!opsLateOk(s2,opsSh(t.i,x.rows[kk].arrive))&&!dn;
-      dots+='<circle cx="'+X(s2)+'" cy="'+Y(s2)+'" r="'+(dn?4:6)+'" fill="'+(dn?'var(--muted)':'var(--surface)')+'" stroke="'+(lt?'var(--bad)':v.color)+'" stroke-width="'+(lt?3:2)+'"><title>'+esc(s2.name)+(dn?'（配送済み）':'（未配送）')+'</title></circle>'});
+      items.push({k:'dot',lat:s2.lat,lon:s2.lon,r:dn?4:6,fill:dn?'var(--muted)':'var(--surface)',stroke:lt?'var(--bad)':v.color,sw:lt?3:2,tip:s2.name+(dn?'（配送済み）':'（未配送）')})});
   });
-  [0].concat(S.depotIds||[]).forEach(function(did){var D0=S.stops[did];dots+='<rect x="'+(X(D0)-8)+'" y="'+(Y(D0)-8)+'" width="16" height="16" rx="3" fill="var(--ink)"/>'});
+  [0].concat(S.depotIds||[]).forEach(function(did){var D0=S.stops[did];items.push({k:'depot',lat:D0.lat,lon:D0.lon,text:''})});
   tr.forEach(function(t){if(t.state==='出発前'||t.state==='帰着済み')return;var bad=t.late.length||t.delay;
-    cars+='<g><circle cx="'+X(t.pos)+'" cy="'+Y(t.pos)+'" r="12" fill="'+t.v.color+'" stroke="'+(bad?'var(--bad)':'#fff')+'" stroke-width="'+(bad?3.5:2)+'"/><text x="'+X(t.pos)+'" y="'+(+Y(t.pos)+4)+'" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">'+(t.i+1)+'</text><title>'+esc(t.v.name)+'（'+esc(t.v.driver)+'）'+t.state+'</title></g>'});
-  $('ops-map').innerHTML='<svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="車の位置（疑似データ）">'+g+lines+dots+cars+'</svg><div class="small mut">丸の数字＝車両の現在位置（疑似）／太線＝走ってきた軌跡／点線＝予定ルート／灰色の点＝配送済み／赤い縁＝遅れ見込み</div>';
+    items.push({k:'car',lat:t.pos.lat,lon:t.pos.lon,text:String(t.i+1),color:t.v.color,bad:bad,tip:t.v.name+'（'+t.v.driver+'）'+t.state})});
+  lmDraw('ops-map',{key:(REGNOW||'tokyo')+'|'+S.stops.length+'|'+S.stops[0].lat+'|'+S.stops[S.stops.length-1].lon,pts:pts,items:items,head:'',
+    note:'丸の数字＝車両の現在位置（疑似）／太線＝走ってきた軌跡／点線＝予定ルート／灰色の点＝配送済み／赤い縁＝遅れ見込み／ホイールで拡大・縮小、ドラッグで移動<br>地図：国土地理院タイル'});
   // alerts
   var al='',lateAll=[];tr.forEach(function(t){t.late.forEach(function(L){lateAll.push(L)})});
   lateAll.slice(0,6).forEach(function(L,n){
@@ -1543,6 +1553,7 @@ function showTab(name){
   if(name!=='ops'&&typeof opsStop==='function'){opsStop();var pb=document.getElementById('ops-play');if(pb)pb.textContent='▶ 再生'}
   try{history.replaceState(null,'','#'+name)}catch(e){}
   window.scrollTo(0,0);
+  if(typeof lmInvalidate==='function')setTimeout(lmInvalidate,0);
 }
 document.querySelectorAll('.apptab').forEach(function(t){t.addEventListener('click',function(){showTab(t.getAttribute('data-tab'))})});
 document.addEventListener('keydown',function(e){var t=e.target.closest&&e.target.closest('.apptab');if(!t||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'))return;
@@ -1559,24 +1570,25 @@ function mapView(){
   return {base:false,x0:x0-pw,y0:y0-ph,w:w+2*pw,h:h+2*ph};
 }
 function renderMap(cur){
-  var W=600,V=mapView(),H=Math.round(V.h*W/V.w),k=W/V.w,g='';
-  var X=function(p){return ((mx(p.lon)-V.x0)*k).toFixed(1)},Y=function(p){return ((my(p.lat)-V.y0)*k).toFixed(1)};
-  if(V.base)g+='<image href="'+V.img+'" x="0" y="0" width="'+W+'" height="'+H+'" class="basemap"/>'+mapLabels(X,Y);
-  else{for(var gx=0;gx<=W;gx+=60)g+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="var(--map-grid)"/>';for(var gy=0;gy<=H;gy+=60)g+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="var(--map-grid)"/>'}
-  var lines='',dots='';
+  var items=[],pts=S.stops.map(function(p){return [p.lat,p.lon]});
+  var ll=function(p){return [p.lat,p.lon]};
   S.vehicles.forEach(function(v,i){
     var rt=plans[mode].routes[i];if(!rt.length)return;
-    var DP=S.stops[homeOf(v,S)],pts=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]),gm=CFG.osrm&&GEOCACHE[geoKey(pts)],pl=(gm&&gm!=='x'?gm.map(function(c){return {lon:c[0],lat:c[1]}}):pts).map(function(p){return X(p)+','+Y(p)}).join(' ');
+    var DP=S.stops[homeOf(v,S)],ps=[DP].concat(rt.map(function(id){return id===0?DP:S.stops[id]}),[DP]),gm=CFG.osrm&&GEOCACHE[geoKey(ps)];
     var dim=sel!==i&&sel!==null,vio=!cur.per[i].feasible;
-    lines+='<polyline points="'+pl+'" fill="none" stroke="'+v.color+'" stroke-width="'+(dim?1.5:3)+'" opacity="'+(dim?.3:.9)+'" stroke-linejoin="round"'+(vio?' stroke-dasharray="6 4"':'')+'/>';
+    items.push({k:'line',pts:(gm&&gm!=='x'?gm.map(function(c){return [c[1],c[0]]}):ps.map(ll)),color:v.color,w:dim?1.5:3,op:dim?.3:.9,dash:vio?'6 4':null});
     var nn=0;rt.forEach(function(id,k){if(id===0)return;nn++;var s=S.stops[id],late=cur.per[i].rows[k]&&cur.per[i].rows[k].late;
-      dots+='<g data-act="sel" data-v="'+i+'" style="cursor:pointer" opacity="'+(dim?.45:1)+'">'+(s.temp?'<circle cx="'+X(s)+'" cy="'+Y(s)+'" r="13" fill="none" stroke="'+(s.temp===2?'#2563eb':'#06b6d4')+'" stroke-width="'+(s.temp===2?3.5:2.5)+'"/>':'')+'<circle cx="'+X(s)+'" cy="'+Y(s)+'" r="9" fill="'+v.color+'" stroke="'+(late?'var(--bad)':'var(--surface)')+'" stroke-width="'+(late?3:1.5)+'"/>'+
-      '<text x="'+X(s)+'" y="'+(+Y(s)+3.6)+'" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">'+nn+'</text><title>'+esc(s.name)+'（'+v.name+' '+nn+'番目）\n到着 '+hm(cur.per[i].rows[k].arrive)+' / 荷量 '+s.w+'kg'+(s.temp?' / '+TEMP[s.temp]:'')+' / 時間指定 '+twLabel(s)+'</title></g>'});
+      items.push({k:'dot',lat:s.lat,lon:s.lon,r:9,text:String(nn),fill:v.color,stroke:late?'var(--bad)':'var(--surface)',sw:late?3:1.5,ring:s.temp?(s.temp===2?'#2563eb':'#06b6d4'):null,op:dim?.45:1,
+        tip:s.name+'（'+v.name+' '+nn+'番目）\n到着 '+hm(cur.per[i].rows[k].arrive)+' / 荷量 '+s.w+'kg'+(s.temp?' / '+TEMP[s.temp]:'')+' / 時間指定 '+twLabel(s),
+        click:function(){sel=i;render()}})});
   });
   plans[mode].un.forEach(function(id){var s=S.stops[id];
-    dots+='<g><circle cx="'+X(s)+'" cy="'+Y(s)+'" r="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="2.5"/><text x="'+X(s)+'" y="'+(+Y(s)+4)+'" font-size="11" font-weight="700" fill="var(--bad)" text-anchor="middle">!</text><title>未割当: '+esc(s.name)+'</title></g>'});
-  [0].concat(S.depotIds||[]).forEach(function(did){var DP0=S.stops[did];dots+='<rect x="'+(X(DP0)-9)+'" y="'+(Y(DP0)-9)+'" width="18" height="18" rx="3" fill="var(--ink)"/><text x="'+X(DP0)+'" y="'+(+Y(DP0)-14)+'" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle" stroke="var(--surface)" stroke-width="3" paint-order="stroke">'+esc(DP0.name)+'</text>'});
-  $('map').innerHTML='<h2>配送ルート<small>点線は条件違反あり'+(REGNOW==='taka'?'':'／水色の輪＝冷蔵・青の輪＝冷凍')+''+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</small></h2><svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="配送ルート図">'+g+lines+dots+(V.base?'<text x="'+(W-4)+'" y="'+(H-5)+'" font-size="9" text-anchor="end" fill="#445" stroke="#fff" stroke-width="2.5" paint-order="stroke">地理院タイル（淡色地図）</text>':'')+'</svg>';
+    items.push({k:'dot',lat:s.lat,lon:s.lon,r:8,text:'!',fill:'var(--surface)',stroke:'var(--bad)',sw:2.5,tc:'var(--bad)',tip:'未割当: '+s.name})});
+  [0].concat(S.depotIds||[]).forEach(function(did){var D0=S.stops[did];items.push({k:'depot',lat:D0.lat,lon:D0.lon,text:D0.name})});
+  if(REGNOW==='taka')LABELS_TAKA.forEach(function(L0){items.push({k:'lab',lat:L0[1],lon:L0[2],text:L0[0]})});
+  lmDraw('map',{key:(REGNOW||'tokyo')+'|'+S.stops.length+'|'+S.stops[0].lat+'|'+S.stops[S.stops.length-1].lon,pts:pts,items:items,
+    head:'<h2>配送ルート<small>点線は条件違反あり'+(REGNOW==='taka'?'':'／水色の輪＝冷蔵・青の輪＝冷凍')+'／ホイールで拡大・縮小、ドラッグで移動</small></h2>',
+    note:'<span class="mut small">地図：国土地理院タイル'+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</span>'});
 }
 
 function renderVeh(cur){
