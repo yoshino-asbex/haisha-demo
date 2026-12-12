@@ -995,10 +995,37 @@ function invoiceData(){
     return {cust:c,lines:lines,sub:sub,tax:tax,total:sub+tax};
   });
 }
+/* ===== 請求の確認：日報の実績と運賃から、請求前に見直す点（差異の候補）を拾う ===== */
+function chkItems(){
+  var it=[],custs={},unrep=[],rows=((typeof ORD!=='undefined'&&ORD&&ORD.RT)||[]);
+  afterData().forEach(function(g){g.rows.forEach(function(r){
+    var s=r.s,p=repOf(s.id),st=repSt(p),c=custOf(s),f=fare(s),note=p.note||'',w=s.name+'（'+c+'・'+g.v.name+'）';custs[c]=1;
+    if(st===1)it.push({lv:1,w:w,m:'不在・持戻りのため、請求から外れています。再配達料を請求するか確認'});
+    else if(st===2)it.push({lv:1,w:w,m:'荷主都合の中止のため、請求から外れています。キャンセル料の請求の要否を確認'});
+    else{
+      if(st===3)unrep.push(s.name);
+      if(f.sum<=0)it.push({lv:2,w:w,m:'運賃が0円になっています。単価の設定を確認'});
+      if(f.tw>0&&r.late)it.push({lv:2,w:w,m:'時間指定の割増（'+yen(f.tw)+'）を請求していますが、到着が指定の時間に遅れています。割増を請求してよいか確認'});
+      if(/待ち|待機|待った|待たさ/.test(note))it.push({lv:1,w:w,m:'備考に待ち時間の記載があります（「'+note+'」）。待機料の請求漏れの可能性。待機料の単価は未設定'});
+    }
+  })});
+  if(unrep.length)it.push({lv:0,w:'完了報告がまだの届け先　'+unrep.length+'件',m:(ONLYDONE?'請求から外れています':'請求書には含まれています')+'。'+unrep.slice(0,4).join('、')+(unrep.length>4?'　ほか':'')+'。実績を確認'});
+  Object.keys(custs).sort().forEach(function(c){
+    if(!rows.some(function(r){return r.cust===c}))it.push({lv:0,w:c,m:'荷主別の運賃表がありません。標準の単価で計算しています。契約の単価と合っているか確認'});
+  });
+  return it.sort(function(a,b){return b.lv-a.lv});
+}
+var CHKLV=['確認','要確認','要修正'];
+function chkBox(){
+  var it=chkItems();
+  if(!it.length)return '<div class="doc"><h3>請求の確認</h3><p class="good"><b>見直す点は見つかりませんでした。</b></p><p class="small mut">日報の実績・備考と、運賃の設定から、請求前に見直す点を拾っています。</p></div>';
+  return '<div class="doc"><h3>請求の確認　<span class="small mut">日報の実績・備考と運賃の設定から、請求前に見直す点を拾いました（'+it.length+'件）。最終の確認は経理の担当者が行います</span></h3><div style="overflow:auto"><table><thead><tr><th>区分</th><th>対象</th><th>内容</th></tr></thead><tbody>'+
+   it.map(function(x){return '<tr><td class="'+(x.lv===2?'bad':x.lv===1?'warn':'mut')+'"><b>'+CHKLV[x.lv]+'</b></td><td>'+esc(x.w)+'</td><td>'+esc(x.m)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+}
 function renderAfter(){
   var el=$('after');if(!el||!S)return;
   var g=afterData(),h='<h2>配車のあとの業務（デモ）：日報と請求書の下書き</h2><p class="small mut noprint">上の配車結果から、日報と請求書を自動で下書きします。日報で「不在・持戻り」にした届け先は、請求書から自動的に外れます。料金表と荷主名は、デモ用の仮の設定です。</p>'+
-   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><button class="tab" type="button" data-av="gp" aria-pressed="'+(AFTER_VIEW==='gp')+'">粗利（荷主別・車両別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
+   (typeof HS!=='undefined'&&HS&&HS.on?'<p class="noprint"><button type="button" data-rep-load>ドライバーの完了報告を読み込む</button></p>':'')+'<div class="tabs noprint" style="margin:8px 0"><button class="tab" type="button" data-av="rep" aria-pressed="'+(AFTER_VIEW==='rep')+'">日報（ドライバー別）</button><button class="tab" type="button" data-av="inv" aria-pressed="'+(AFTER_VIEW==='inv')+'">請求書の下書き（荷主別）</button><button class="tab" type="button" data-av="chk" aria-pressed="'+(AFTER_VIEW==='chk')+'">請求の確認'+(function(){var n=chkItems().filter(function(x){return x.lv>0}).length;return n?'（'+n+'件）':''})()+'</button><button class="tab" type="button" data-av="gp" aria-pressed="'+(AFTER_VIEW==='gp')+'">粗利（荷主別・車両別）</button><span class="exp"><button type="button" data-av="print">印刷 / PDF保存</button> <button type="button" data-av="xls">Excelに出力</button> <button type="button" data-av="csv">請求データCSV</button></span></div>';
   if(!g.length){el.innerHTML=h+'<p class="small mut">配車結果がまだありません。</p>';return}
   var cnt=[0,0,0,0];g.forEach(function(d){d.rows.forEach(function(r){cnt[repSt(repOf(r.s.id))]++})});
   h+='<p class="small noprint">配送結果：<b class="good">完了 '+cnt[0]+'件</b>／未報告 '+cnt[3]+'件／<b class="'+(cnt[1]?'bad':'mut')+'">不在・持戻り '+cnt[1]+'件</b>／中止 '+cnt[2]+'件　<span class="mut">（ドライバー画面の「完了」か、下の「実績」で変わります）</span></p>';
@@ -1010,6 +1037,8 @@ function renderAfter(){
         h+='<tr><td>'+r.n+'</td><td>'+esc(r.s.name)+'</td><td>'+esc(custOf(r.s))+'</td><td class="r">'+r.s.w+'</td><td>'+hm(r.arrive)+(r.late?' <span class="bad">遅れ</span>':'')+'</td><td><select data-rep="st" data-id="'+r.s.id+'" aria-label="配送結果">'+o+'</select></td><td>'+(p.at?esc(p.at):'<span class="mut">—</span>')+'</td><td><input type="text" data-rep="note" data-id="'+r.s.id+'" value="'+esc(p.note)+'" aria-label="備考"></td></tr>'});
       h+='</tbody></table></div><div class="small mut" style="margin-top:6px">運転者の署名：＿＿＿＿＿＿＿＿＿＿　　運行管理者の確認：＿＿＿＿＿＿＿＿＿＿</div></div>';
     });
+  }else if(AFTER_VIEW==='chk'){
+    h+=chkBox();
   }else if(AFTER_VIEW==='gp'){
     h+=(typeof gpBox==='function'?gpBox():'');
   }else{
@@ -1046,7 +1075,7 @@ document.addEventListener('change',function(e){var t=e.target;if(t.hasAttribute&
 });
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-av]');if(!b||!$('after').contains(b))return;
   var a=b.getAttribute('data-av');
-  if(a==='rep'||a==='inv'||a==='gp'){AFTER_VIEW=a;renderAfter()}
+  if(a==='rep'||a==='inv'||a==='gp'||a==='chk'){AFTER_VIEW=a;renderAfter()}
   else if(a==='print'){document.body.setAttribute('data-pr','after');window.print()}
   else if(a==='csv'){var rows=[['荷主','届け先','車両','荷量(kg)','運賃','温度帯割増','時間指定','金額','小計','消費税','合計']];invoiceData().forEach(function(c){c.lines.forEach(function(l,k){rows.push([c.cust,l.s.name,l.v.name,l.s.w,l.f.base,l.f.tmp,l.f.tw,l.f.sum,k===0?c.sub:'',k===0?c.tax:'',k===0?c.total:''])})});saveBlob('請求データ_'+stamp()+'.csv',new Blob(['\ufeff'+rows.map(function(r){return r.map(csvEsc).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}))}
   else if(a==='xls'){if(typeof XLSX==='undefined'){alert('Excel出力の部品を読み込めませんでした。');return}XLSX.writeFile(afterBook(),'日報・請求書下書き_'+stamp()+'.xlsx')}
