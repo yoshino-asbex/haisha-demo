@@ -2,7 +2,8 @@ import { db, sessionWs, readBody, sameOrigin, sendJson } from './_lib.js';
 import { buildMatrix, validPoints } from './_roads.js';
 
 const PROFILE = process.env.ROAD_PROFILE || 'driving-hgv'; // 大型トラック向け。普通車なら driving-car
-const ORS_URL = 'https://api.openrouteservice.org/v2/matrix/' + PROFILE;
+// 旧アドレス(api.openrouteservice.org)は2026年11月末から410を返すため、HeiGITの新アドレスを使う
+const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/matrix/' + PROFILE;
 
 async function ensureTable(sql) {
   await sql`CREATE TABLE IF NOT EXISTS road_cache (
