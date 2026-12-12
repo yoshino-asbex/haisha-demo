@@ -434,11 +434,16 @@ var FIXED=3000, WAGE=2200, BANDS=[], MINPEN=10000;
 /* ===== 計算条件（お客様が変更できる設定） ===== */
 var CFG0={speed:28,road:1.3,load:30,sbase:10,sper:1.67,lunch:60,lunchFrom:690,brk:30,cont:240,drive:540,wage:2200,fixed:3000,km4:38,km2:28,cap4:4000,cap2:2000,kmCool:8,kmFro:15,mix:1,osrm:0,bm0:420,bm1:540,bmf:100,be0:1020,be1:1140,bef:100,level:0};
 var CFG=Object.assign({},CFG0),CFG_KEY='haisha-cfg-v1';
-function applyCfg(){SPEED=CFG.speed*(REGNOW==='taka'?2.3:1);ROAD=CFG.road*(REGNOW==='taka'?.92:1);LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
+function applyCfg(){SPEED=CFG.speed;ROAD=CFG.road;LOAD_MIN=CFG.load;LUNCH_MIN=CFG.lunch;LUNCH_FROM=CFG.lunchFrom;BREAK_MIN=CFG.brk;CONT_MAX=CFG.cont;MAX_DRIVE=CFG.drive;WAGE=CFG.wage;FIXED=CFG.fixed;BANDS=[];if(CFG.bmf!==100&&CFG.bm1>CFG.bm0)BANDS.push([CFG.bm0,CFG.bm1,CFG.bmf/100]);if(CFG.bef!==100&&CFG.be1>CFG.be0)BANDS.push([CFG.be0,CFG.be1,CFG.bef/100])}
 function autoSvc(w){return Math.max(5,5*Math.round((CFG.sbase+w*CFG.sper/100)/5))}
 function mkVehicle(i,big,temp,spec){temp=temp||0;return {idx:i,name:(i+1)+'号車',cls:spec?spec.cls:big?'4t':'2t',temp:temp,cap:spec?spec.cap:big?CFG.cap4:CFG.cap2,kmCost:spec?spec.km:(big?CFG.km4:CFG.km2)+tempCost(temp),driver:'ドライバー'+String.fromCharCode(65+i%26),color:COLORS[i%COLORS.length],auto:true,big:big,spec:spec||null,nights:spec&&spec.nights?1:null}}
 function loadCfg(){try{var j=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(j)Object.keys(CFG0).forEach(function(k){if(typeof j[k]==='number'&&isFinite(j[k]))CFG[k]=j[k]})}catch(e){}applyCfg()}
 loadCfg();
+/* 平均時速・道のり係数は、地域ごとに別の値を持つ（市街地サンプル／多可町サンプル）。画面の欄には、いま使っている地域の値を出す */
+var REGDEF={tokyo:{speed:28,road:1.3},taka:{speed:64,road:1.2}},CFGR_KEY='haisha-cfg-region-v1',CURREG='tokyo',CFGR={tokyo:{speed:CFG.speed,road:CFG.road},taka:Object.assign({},REGDEF.taka)};
+try{var jr=JSON.parse(localStorage.getItem(CFGR_KEY)||'null');if(jr&&jr.taka&&isFinite(jr.taka.speed)&&isFinite(jr.taka.road))CFGR.taka={speed:jr.taka.speed,road:jr.taka.road}}catch(e){}
+function cfgRegSave(){CFGR[CURREG]={speed:CFG.speed,road:CFG.road};try{localStorage.setItem(CFGR_KEY,JSON.stringify(CFGR))}catch(e){}}
+function regionSwitch(r){r=r==='taka'?'taka':'tokyo';if(r!==CURREG){CFGR[CURREG]={speed:CFG.speed,road:CFG.road};CURREG=r;CFG.speed=CFGR[r].speed;CFG.road=CFGR[r].road}REGNOW=r==='taka'?'taka':null;applyCfg();if(document.getElementById('c-speed'))fillCfg()}
 var NGTXT='',NGPAIRS=[],NG_KEY='haisha-ng-v1';
 function parseNG(t){NGPAIRS=[];String(t||'').split(/[,、，\n]+/).forEach(function(x){var p=x.split(/[|｜]/).map(function(y){return y.trim()});if(p.length===2&&p[0]&&p[1])NGPAIRS.push(p)})}
 try{NGTXT=localStorage.getItem(NG_KEY)||''}catch(e){}parseNG(NGTXT);
@@ -462,7 +467,7 @@ function readCfg(){
   n.mix=$('c-mix').value==='1'?1:0;NGTXT=$('c-ng').value.trim();parseNG(NGTXT);try{localStorage.setItem(NG_KEY,NGTXT)}catch(e){}n.level=+$('c-level').value||0;n.osrm=$('c-osrm').value==='1'?1:0;
   var t=($('c-lunchfrom').value||'').match(/^(\d{1,2}):(\d{2})$/);n.lunchFrom=t?(+t[1])*60+(+t[2]):CFG.lunchFrom;
   Object.keys(n).forEach(function(k){CFG[k]=n[k]});
-  applyCfg();try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}
+  applyCfg();cfgRegSave();try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}
   return bad;
 }
 function renderAssumptions(){
@@ -506,7 +511,7 @@ var MAPZ=11,MAPN=256*Math.pow(2,MAPZ),MAPX0=465159.964,MAPY0=205664.230,MAPW=113
 function mx(lon){return (lon+180)/360*MAPN}
 function my(lat){var s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*MAPN}
 var SAMPLE_SUB_NIGHT='埼玉県草加市のデポから、21:00に出発して夜間（翌朝まで）に配送するサンプルです（データは架空）。時間指定は「翌」＝日をまたぐ時刻です。';
-var SAMPLE_SUB_TAKA='兵庫県多可町のデポ発・広島／岡山方面と愛知方面への中距離配送を、条件を守りながら自動で組むサンプルです（地名・荷主は架空）。高速利用を想定し、平均時速と道のり係数を長距離向けに自動で切り替えています。';
+var SAMPLE_SUB_TAKA='兵庫県多可町のデポ発・広島／岡山方面と愛知方面への中距離配送を、条件を守りながら自動で組むサンプルです（地名・荷主は架空）。高速利用を想定し、平均時速（64km）と道のり係数（1.2）を長距離向けの値にしています（「データ・条件」で変えられます）。';
 var SAMPLE_SUB='埼玉県草加市のデポ発・首都圏への配送を、条件を守りながら自動で組むサンプルです（データは架空）。';
 var TWSN=[[1260,1500,35],[1320,1560,20],[1380,1620,15],[1500,1740,15],[1260,1740,15]];
 var SCEN={'200':{n:200,v:30,temps:[0,0,1,2,0,1,2,0,0,2]},'night':{n:30,v:7,night:true},'30':{n:30,v:5},'40':{n:40,v:7},'60':{n:60,v:10},'taka24':{n:24,v:7,region:'taka'},'taka36':{n:36,v:10,region:'taka'}};
@@ -558,7 +563,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;
 /* ===== シナリオ生成 ===== */
 function makeScenario(seed,key){
   var cfg=SCEN[key],taka=cfg.region==='taka',r=rng(seed*977+13);
-  REGNOW=taka?'taka':null;applyCfg();
+  regionSwitch(taka?'taka':'tokyo');
   var dp=taka?DEPOT_TAKA:DEPOT,PL=taka?PLACES_TAKA:PLACES,stops=[{id:0,name:dp.name,lat:dp.lat,lon:dp.lon}],i;
   DEPOT=DEFAULT_DEPOT;
   for(i=1;i<=cfg.n;i++){
@@ -575,7 +580,7 @@ function makeScenario(seed,key){
   return buildScenario(seed,stops,V,'sample');
 }
 function buildScenario(seed,stops,V,source){
-  if(source==='import'&&REGNOW){REGNOW=null;applyCfg()}
+  if(source==='import'&&REGNOW)regionSwitch('tokyo');
   var D=stops.map(function(a){return stops.map(function(b){return hav(a,b)})});
   var dids=[];stops.forEach(function(x,i){if(i&&x.depot)dids.push(i)});
   vhApply(V);
@@ -1210,7 +1215,7 @@ var PL_XY={};PLACES_TAKA.forEach(function(q){PL_XY[q[0]]=q});
 function plnToDispatch(date,all,quiet){
   var jobs=PLN.J.filter(function(x){return x.date===date&&(all||x.st==='確定')});
   if(!jobs.length){PLN_NOTE=mdw(date)+'に、'+(all?'':'確定した')+'案件がありません。';return}
-  REGNOW='taka';applyCfg();
+  regionSwitch('taka');
   var nv=Math.max(1,Math.min(30,PLN.fleet)),V=[],crane=[],i;
   for(i=0;i<nv;i++){var sp=FLEET_TAKA[i%FLEET_TAKA.length];V.push(mkVehicle(i,!!sp.big,0,sp));if(sp.crane)crane.push(i)}
   var stops=[{id:0,name:DEPOT_TAKA.name,lat:DEPOT_TAKA.lat,lon:DEPOT_TAKA.lon}],skip=[];
@@ -1790,7 +1795,7 @@ $('back-sample').addEventListener('click',function(){setup();render();run()});
 $('seed').addEventListener('change',function(){setup();render();run()});
 $('tab-auto').addEventListener('click',function(){mode='auto';render()});
 $('tab-man').addEventListener('click',function(){mode='man';render()});
-fillCfg();$('cfg-apply').addEventListener('click',reapply);$('cfg-reset').addEventListener('click',function(){CFG=Object.assign({},CFG0);fillCfg();reapply()});
+fillCfg();$('cfg-apply').addEventListener('click',reapply);$('cfg-reset').addEventListener('click',function(){CFG=Object.assign({},CFG0);CFG.speed=REGDEF[CURREG].speed;CFG.road=REGDEF[CURREG].road;fillCfg();reapply()});
 setup();mode='man';render();run();
 
 
