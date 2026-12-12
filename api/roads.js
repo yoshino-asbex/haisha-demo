@@ -1,5 +1,6 @@
 import { db, sessionWs, readBody, sameOrigin, sendJson } from './_lib.js';
 import { buildMatrix, validPoints } from './_roads.js';
+import { recordUsage, readUsage } from './_usage.js';
 
 const PROFILE = process.env.ROAD_PROFILE || 'driving-hgv'; // 大型トラック向け。普通車なら driving-car
 // 旧アドレス(api.openrouteservice.org)は2026年11月末から410を返すため、HeiGITの新アドレスを使う
@@ -62,7 +63,12 @@ export default async function handler(req, res) {
   try { sql = db(); } catch (e) { sql = null; }
   try {
     const out = await buildMatrix(body.points, makeIo(sql));
-    return sendJson(res, 200, { ...out, configured: !!process.env.ORS_API_KEY });
+    let usage = null;
+    try {
+      await recordUsage(sql, 'matrix', out.stats.calls);
+      usage = await readUsage(sql);
+    } catch (e) { console.error('usage error', e && e.message); }
+    return sendJson(res, 200, { ...out, usage, configured: !!process.env.ORS_API_KEY });
   } catch (e) {
     console.error('roads api error', e && e.message);
     return sendJson(res, 502, { error: 'route service error', configured: !!process.env.ORS_API_KEY });

@@ -40,6 +40,7 @@ export async function buildMatrix(points, io) {
   }
 
   let fromOrs = 0;
+  let calls = 0;
   const missingBefore = () => { let n = 0; for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) if (i !== j && U[i][j] == null) n++; return n; };
   if (io.orsReady && missingBefore() > 0) {
     const src = [];
@@ -58,6 +59,7 @@ export async function buildMatrix(points, io) {
       const part = src.slice(s, s + per);
       if (part.length * dst.length > budget) break;
       budget -= part.length * dst.length;
+      calls++;
       const r = await io.fetchMatrix(locs, part, dst); // 失敗したら例外のまま上に返す
       part.forEach((si, a) => dst.forEach((dj, b) => {
         const v = r[a] && r[a][b];
@@ -73,5 +75,5 @@ export async function buildMatrix(points, io) {
   const km = points.map((_, i) => points.map((__, j) => U[idx.get(keys[i])][idx.get(keys[j])]));
   let missing = 0;
   km.forEach((row, i) => row.forEach((v, j) => { if (i !== j && v == null) missing++; }));
-  return { km, stats: { cache: fromCache, ors: fromOrs, missing } };
+  return { km, stats: { cache: fromCache, ors: fromOrs, missing, calls } };
 }

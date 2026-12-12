@@ -485,7 +485,7 @@ function readCfg(){
   return bad;
 }
 function renderAssumptions(){
-  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／'+(CFG.osrm?'距離は実際の道路距離（'+ROAD_SRC+'）、時間は距離÷平均時速／':'道路距離は直線距離の'+CFG.road+'倍／')+'積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
+  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／'+(CFG.osrm?'距離は実際の道路距離（'+ROAD_SRC+usageTxt()+'）、時間は距離÷平均時速／':'道路距離は直線距離の'+CFG.road+'倍／')+'積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
    (CFG.lunch?'昼休憩'+CFG.lunch+'分（'+hm(CFG.lunchFrom)+'以降の最初の移動前）／':'昼休憩なし／')+
    (BANDS.length?'時間帯別の速度：'+BANDS.map(function(b){return hm(b[0])+'〜'+hm(b[1])+'は'+Math.round(b[2]*100)+'%'}).join('、')+'／':'')+(NGPAIRS.length?'混載禁止：'+NGPAIRS.map(function(p){return p[0]+'と'+p[1]}).join('、')+'／':'')+(CFG.level?'稼働の平準化あり（拘束時間の偏りを小さくします）／':'')+'連続運転'+(CFG.cont/60)+'時間ごとに'+CFG.brk+'分休憩／運転は1日'+(CFG.drive/60)+'時間以内／拘束は'+(opt.maxDuty/60)+'時間以内。</div>'+
    '<div>費用の概算：4t車'+CFG.km4+'円/km・2t車'+CFG.km2+'円/km、人件費'+CFG.wage.toLocaleString('ja-JP')+'円/時間、車両ごとに'+CFG.fixed.toLocaleString('ja-JP')+'円/日（冷蔵車は+'+CFG.kmCool+'円/km、冷凍車は+'+CFG.kmFro+'円/km）。</div><div>温度帯：冷凍・冷蔵の荷は、対応する車両にだけ積みます。'+(CFG.mix?'冷凍車は冷蔵・常温の荷も、冷蔵車は常温の荷も運べるものとします。':'車両は自分の温度帯の荷だけを運びます。')+'</div>';
@@ -813,7 +813,7 @@ function render(){
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
 /* ===== 実際の道路距離・道路ルート（OSRM公開サーバー） ===== */
-var ROADCACHE={},ROAD_MSG='',ROAD_SRC='OpenStreetMap／OSRM',GEOCACHE={},geoBusy=false,lastCur=null;
+var ROADCACHE={},ROAD_MSG='',ROAD_SRC='OpenStreetMap／OSRM',ROAD_USAGE=null,GEOM_API_OFF=false,GEOCACHE={},geoBusy=false,lastCur=null;
 var OSRM='https://router.project-osrm.org';
 var sleepMs=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
 async function osrmJson(url){
@@ -829,11 +829,12 @@ async function osrmJson(url){
 }
 function pkey(p){return p.lat.toFixed(5)+','+p.lon.toFixed(5)}
 /* 自社サーバー経由（経路サービスORS＋保存）。使えない時はnullを返し、下のOSRM公開サーバーに切り替える */
+function usageTxt(){var u=ROAD_USAGE;if(!u||ROAD_SRC.indexOf('OpenRoute')!==0)return '';return '。直近24時間の利用の目安：距離行列 '+u.matrix+'／'+u.limits.matrix+'回・経路 '+u.directions+'／'+u.limits.directions+'回（無料枠）'}
 async function roadsApi(st){
   if(st.length>60)return null;
   try{
     var r=await fetch('/api/roads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:st.map(function(p){return [+p.lat.toFixed(5),+p.lon.toFixed(5)]})})});
-    if(!r.ok)return null;var j=await r.json();
+    if(!r.ok)return null;var j=await r.json();if(j.usage)ROAD_USAGE=j.usage;
     if(!j.configured||!j.stats||j.stats.missing>0||!Array.isArray(j.km))return null;
     return j.km;
   }catch(e){return null}
@@ -868,20 +869,33 @@ function geomTodo(){
     if(pts.length>100)return;var k=geoKey(pts);if(!GEOCACHE[k])out.push({key:k,pts:pts})});
   return out;
 }
+/* 地図の線：自社サーバー経由のORS（保存あり）。使えない時はnullを返してOSRM公開サーバーに切り替える */
+async function geomApi(pts){
+  if(GEOM_API_OFF||pts.length>50)return null;
+  try{
+    var r=await fetch('/api/routegeom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:pts.map(function(p){return [+p.lat.toFixed(5),+p.lon.toFixed(5)]})})});
+    if(!r.ok)return null;var j=await r.json();
+    if(j.usage)ROAD_USAGE=j.usage;
+    if(j.configured===false){GEOM_API_OFF=true;return null}
+    return Array.isArray(j.coords)&&j.coords.length>1?j.coords:null;
+  }catch(e){return null}
+}
 async function loadGeoms(){
   if(!CFG.osrm||geoBusy)return;geoBusy=true;
   try{
     var todo=geomTodo();
     while(todo.length&&CFG.osrm){
       var t=todo[0];
-      try{
+      var gg=await geomApi(t.pts);
+      if(gg)GEOCACHE[t.key]=gg;
+      else try{
         var r=await osrmJson(OSRM+'/route/v1/driving/'+t.pts.map(function(p){return p.lon.toFixed(6)+','+p.lat.toFixed(6)}).join(';')+'?overview=simplified&geometries=geojson');
         GEOCACHE[t.key]=(r.code==='Ok'&&r.routes&&r.routes[0])?r.routes[0].geometry.coordinates:'x';
       }catch(e){GEOCACHE[t.key]='x'}
       if(lastCur)renderMap(lastCur);
       todo=geomTodo();await sleepMs(250);
     }
-  }finally{geoBusy=false}
+  }finally{geoBusy=false;if(typeof renderAssumptions==='function')renderAssumptions()}
 }
 
 /* ===== 並列計算（Web Worker）。複数の計算を同時に走らせて、いちばん良い案を採用する ===== */
