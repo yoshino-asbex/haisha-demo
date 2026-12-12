@@ -393,7 +393,7 @@ body{padding-top:0}
         <fieldset><legend>走行・作業</legend>
           <div class="field"><label for="c-speed">平均時速(km/h)</label><input id="c-speed" type="number" min="5" max="80" step="1"></div>
           <div class="field"><label for="c-road">道路距離の倍率（直線距離に対して）</label><input id="c-road" type="number" min="1" max="2" step="0.05"></div>
-          <div class="field"><label for="c-osrm">距離の求め方</label><select id="c-osrm"><option value="0">直線距離×倍率（簡易・高速）</option><option value="1">実際の道路距離（OpenStreetMap・OSRM公開サーバー。配送先の位置を外部に送ります）</option></select></div>
+          <div class="field"><label for="c-osrm">距離の求め方</label><select id="c-osrm"><option value="0">直線距離×倍率（簡易・高速）</option><option value="1">実際の道路距離（OpenStreetMap系の経路サービス。取得した距離は保存して再利用。配送先の座標だけを外部に送ります）</option></select></div>
           <div class="field"><label for="c-load">積込時間(分)</label><input id="c-load" type="number" min="0" max="180" step="5"></div>
           <div class="field"><label for="c-sbase">荷降ろし 基本時間(分)</label><input id="c-sbase" type="number" min="0" max="120" step="1"></div>
           <div class="field"><label for="c-sper">荷降ろし 100kgあたりの追加(分)</label><input id="c-sper" type="number" min="0" max="30" step="0.1"></div>
@@ -485,7 +485,7 @@ function readCfg(){
   return bad;
 }
 function renderAssumptions(){
-  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／'+(CFG.osrm?'距離は実際の道路距離（OpenStreetMap／OSRM）、時間は距離÷平均時速／':'道路距離は直線距離の'+CFG.road+'倍／')+'積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
+  var h='<div>いま使っている条件：平均時速'+CFG.speed+'km／'+(CFG.osrm?'距離は実際の道路距離（'+ROAD_SRC+'）、時間は距離÷平均時速／':'道路距離は直線距離の'+CFG.road+'倍／')+'積込'+CFG.load+'分／荷降ろしは'+CFG.sbase+'分＋100kgあたり'+CFG.sper+'分（5分単位）／'+
    (CFG.lunch?'昼休憩'+CFG.lunch+'分（'+hm(CFG.lunchFrom)+'以降の最初の移動前）／':'昼休憩なし／')+
    (BANDS.length?'時間帯別の速度：'+BANDS.map(function(b){return hm(b[0])+'〜'+hm(b[1])+'は'+Math.round(b[2]*100)+'%'}).join('、')+'／':'')+(NGPAIRS.length?'混載禁止：'+NGPAIRS.map(function(p){return p[0]+'と'+p[1]}).join('、')+'／':'')+(CFG.level?'稼働の平準化あり（拘束時間の偏りを小さくします）／':'')+'連続運転'+(CFG.cont/60)+'時間ごとに'+CFG.brk+'分休憩／運転は1日'+(CFG.drive/60)+'時間以内／拘束は'+(opt.maxDuty/60)+'時間以内。</div>'+
    '<div>費用の概算：4t車'+CFG.km4+'円/km・2t車'+CFG.km2+'円/km、人件費'+CFG.wage.toLocaleString('ja-JP')+'円/時間、車両ごとに'+CFG.fixed.toLocaleString('ja-JP')+'円/日（冷蔵車は+'+CFG.kmCool+'円/km、冷凍車は+'+CFG.kmFro+'円/km）。</div><div>温度帯：冷凍・冷蔵の荷は、対応する車両にだけ積みます。'+(CFG.mix?'冷凍車は冷蔵・常温の荷も、冷蔵車は常温の荷も運べるものとします。':'車両は自分の温度帯の荷だけを運びます。')+'</div>';
@@ -813,7 +813,7 @@ function render(){
 function kpi(l,v,u,d){return '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'<small>'+u+'</small></div><div class="d">'+d+'</div></div>'}
 
 /* ===== 実際の道路距離・道路ルート（OSRM公開サーバー） ===== */
-var ROADCACHE={},ROAD_MSG='',GEOCACHE={},geoBusy=false,lastCur=null;
+var ROADCACHE={},ROAD_MSG='',ROAD_SRC='OpenStreetMap／OSRM',GEOCACHE={},geoBusy=false,lastCur=null;
 var OSRM='https://router.project-osrm.org';
 var sleepMs=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
 async function osrmJson(url){
@@ -828,10 +828,23 @@ async function osrmJson(url){
   throw new Error('応答がありません');
 }
 function pkey(p){return p.lat.toFixed(5)+','+p.lon.toFixed(5)}
+/* 自社サーバー経由（経路サービスORS＋保存）。使えない時はnullを返し、下のOSRM公開サーバーに切り替える */
+async function roadsApi(st){
+  if(st.length>60)return null;
+  try{
+    var r=await fetch('/api/roads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:st.map(function(p){return [+p.lat.toFixed(5),+p.lon.toFixed(5)]})})});
+    if(!r.ok)return null;var j=await r.json();
+    if(!j.configured||!j.stats||j.stats.missing>0||!Array.isArray(j.km))return null;
+    return j.km;
+  }catch(e){return null}
+}
 async function ensureRoad(Sx,onProg){
   if(!CFG.osrm||Sx.roadDone)return true;
   var st=Sx.stops,n=st.length,key=st.map(pkey).join(';');
   if(ROADCACHE[key]){Sx.D=ROADCACHE[key];Sx.roadDone=true;ROAD_MSG='';return true}
+  var km=await roadsApi(st);
+  if(km){ROADCACHE[key]=km;Sx.D=km;Sx.roadDone=true;ROAD_MSG='';ROAD_SRC='OpenRouteService（取得済みの距離は保存して再利用）';return true}
+  ROAD_SRC='OpenStreetMap／OSRM';
   var B=50,D=st.map(function(a){return st.map(function(b){return hav(a,b)})}),cnt=0,total=Math.pow(Math.ceil(n/B),2);
   try{
     for(var i=0;i<n;i+=B)for(var j=0;j<n;j+=B){
