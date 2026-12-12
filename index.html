@@ -1490,14 +1490,60 @@ function plnIntakeBox(){
     f('重量(kg)','<input type="number" data-in="kg" min="0" value="'+esc(q.kg)+'">')+f('時間帯','<select data-in="slot">'+['終日','午前','午後'].map(function(x){return '<option'+(q.slot===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>')+
     f('担当車両','<select data-in="veh">'+vo+'</select>')+'</div>'+
     '<div class="small" style="margin:6px 0"><b class="'+mc+'">'+esc(msg)+'</b>'+(vmsg?'<br><b class="warn">'+esc(vmsg)+'</b>':'')+(cs.length&&!vmsg?'<br>空いている車両：'+cs.slice(0,6).map(function(c){return c.v+'号車（'+esc(c.cls)+'）'}).join('、'):'')+'</div>'+
-    '<button type="button" class="primary" data-pa-in="仮">仮押さえで入れる</button> <button type="button" data-pa-in="確定">確定で入れる</button> <button type="button" data-pa-in="clear">入力を消す</button></details>';
+    '<button type="button" class="primary" data-pa-in="仮">仮押さえで入れる</button> <button type="button" data-pa-in="確定">確定で入れる</button> <button type="button" data-pa-in="clear">入力を消す</button> <button type="button" data-pa-in="quote">この条件で見積を作る</button>'+quoteBox()+'</details>';
+}
+/* ===== 見積（距離制運賃から概算を出し、案内文の下書きを作る） ===== */
+var PLN_QUOTE=null,QUOTE_DAYS=14;
+function quoteRate(cust,place,k){
+  var rows=(typeof ORD!=='undefined'&&ORD&&ORD.RT)||[],has=function(r){return r[k]!==''&&r[k]!=null},
+    m=rows.filter(function(r){return r.cust===cust&&r.area&&r.area===place&&has(r)})[0]||rows.filter(function(r){return r.cust===cust&&!r.area&&has(r)})[0];
+  return m?{v:+m[k],own:true}:{v:RATE[k]!=null?RATE[k]:RATEDEF.taka[k],own:false};
+}
+async function quoteDistance(place){
+  var pl=PLACES_TAKA.filter(function(x){return x[0]===place})[0];if(!pl)return null;
+  var to={lat:pl[1],lon:pl[2]},straight=hav(DEPOT_TAKA,to)/ROAD,est=Math.round(straight*REGDEF.taka.road*10)/10,km=await roadsApi([DEPOT_TAKA,to]);
+  if(km&&km[0]&&km[0][1]!=null)return {km:Math.round(km[0][1]*10)/10,src:'道路距離（OpenRouteService）'};
+  return {km:est,src:'直線距離×'+REGDEF.taka.road+'（概算）'};
+}
+async function plnMakeQuote(){
+  var q=PLN_IN,kg=parseInt(q.kg,10),miss=[];if(!q.cust)miss.push('荷主');if(q.cust==='new'&&!String(q.cname).trim())miss.push('新しい荷主名');if(!q.place)miss.push('行き先');if(!(kg>0))miss.push('重量');
+  if(miss.length){PLN_NOTE='見積に足りない項目：'+miss.join('、');PLN_QUOTE=null;return}
+  var cust=q.cust==='new'?String(q.cname).trim():pCust(q.cust).n,d=await quoteDistance(q.place);if(!d){PLN_NOTE='行き先の位置が分かりません。';return}
+  var b=quoteRate(cust,q.place,'base'),pk=quoteRate(cust,q.place,'perKg'),pm=quoteRate(cust,q.place,'perKm');
+  var fBase=Math.round(b.v),fKg=Math.round(kg*pk.v),fKm=Math.round(d.km*pm.v),sub=fBase+fKg+fKm,tax=Math.round(sub*RATE.tax/100),hrs=d.km*2/REGDEF.taka.speed;
+  PLN_QUOTE={cust:cust,place:q.place,cargo:String(q.cargo||'').trim(),kg:kg,date:q.date,dist:d,rates:{base:b,perKg:pk,perKm:pm},f:{base:fBase,kg:fKg,km:fKm},sub:sub,tax:tax,total:sub+tax,hrs:hrs,night:hrs>MAX_DRIVE/60,own:b.own||pk.own||pm.own};
+  PLN_NOTE='';
+}
+function quoteText(Q){
+  var L=[Q.cust+' 御中','','お問い合わせの件、概算のお見積りをお送りします。','',
+   '行き先：'+Q.place+(Q.cargo?'　荷物：'+Q.cargo:'')+'　重量：'+Q.kg+'kg'+(Q.date?'　希望日：'+mdw(Q.date):''),
+   '運賃：¥'+Q.sub.toLocaleString('ja-JP')+'（税込 ¥'+Q.total.toLocaleString('ja-JP')+'）','',
+   '・距離は約'+Q.dist.km+'km（'+Q.dist.src+'）で計算しています。','・高速料金・待機料・時間指定の割増は別途ご相談になります。'];
+  if(Q.night)L.push('・片道の距離が長く、日帰りでは運転時間の上限を超えるため、泊まりを想定します（宿泊費は別途）。');
+  L.push('・このお見積りは約'+QUOTE_DAYS+'日間有効です。日程・荷姿により変わる場合があります。','','ご不明な点は、お電話でもお気軽にご連絡ください。');
+  return L.join('\n');
+}
+function quoteBox(){
+  var Q=PLN_QUOTE;if(!Q)return '';
+  var r=function(a,b,c){return '<tr><td>'+a+'</td><td class="r">'+b+'</td><td class="r">'+c+'</td></tr>'},yen=function(n){return '¥'+n.toLocaleString('ja-JP')},src=Q.own?'荷主別の運賃表':'標準の単価';
+  return '<div class="doc" style="margin-top:10px"><h3>見積（概算）　'+esc(Q.cust)+'　多可→'+esc(Q.place)+'　'+Q.kg+'kg</h3>'+
+   '<div class="small mut">距離 '+Q.dist.km+'km（'+esc(Q.dist.src)+'）／単価：'+src+'</div>'+
+   '<table><thead><tr><th>項目</th><th class="r">計算</th><th class="r">金額</th></tr></thead><tbody>'+
+   r('基本運賃',yen(Math.round(Q.rates.base.v))+'/件',yen(Q.f.base))+r('重量割',Q.kg+'kg × '+Q.rates.perKg.v+'円',yen(Q.f.kg))+r('距離割',Q.dist.km+'km × '+Q.rates.perKm.v+'円',yen(Q.f.km))+
+   '<tr><td><b>小計</b></td><td></td><td class="r"><b>'+yen(Q.sub)+'</b></td></tr>'+r('消費税（'+RATE.tax+'%）','',yen(Q.tax))+'<tr><td><b>合計（税込）</b></td><td></td><td class="r"><b>'+yen(Q.total)+'</b></td></tr></tbody></table>'+
+   (Q.night?'<p class="small warn"><b>片道が長く、往復の運転が約'+(Math.round(Q.hrs*10)/10)+'時間です。日帰りは1日の運転の上限（9時間）を超えるため、泊まり運行の想定です。宿泊費は含んでいません。</b></p>':'')+
+   '<p class="small mut">高速料金・待機料・時間指定の割増は含まない概算です。金額は担当者が確認してから出してください。</p>'+
+   '<label class="small">案内文の下書き（メール・FAX用）</label><textarea id="quote-text" rows="11" style="width:100%">'+esc(quoteText(Q))+'</textarea>'+
+   '<p><button type="button" data-pa-in="quote-copy">案内文をコピー</button> <span class="small mut" id="quote-msg"></span></p></div>';
 }
 document.addEventListener('change',function(e){var t=e.target;if(!t.hasAttribute||!t.hasAttribute('data-in')||!$('plan').contains(t))return;
-  PLN_IN[t.getAttribute('data-in')]=t.value;if(t.getAttribute('data-in')==='cust'||t.getAttribute('data-in')==='date'||t.getAttribute('data-in')==='slot'||t.getAttribute('data-in')==='cargo')PLN_IN.veh=0;renderPlan();
+  PLN_IN[t.getAttribute('data-in')]=t.value;PLN_QUOTE=null;if(t.getAttribute('data-in')==='cust'||t.getAttribute('data-in')==='date'||t.getAttribute('data-in')==='slot'||t.getAttribute('data-in')==='cargo')PLN_IN.veh=0;renderPlan();
 });
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pa-in]');if(!b||!$('plan').contains(b))return;
   var m=b.getAttribute('data-pa-in'),q=PLN_IN;
-  if(m==='clear'){PLN_IN={cust:'',cname:'',date:'',place:'',cargo:'',kg:'',slot:'終日',veh:0};renderPlan();return}
+  if(m==='clear'){PLN_IN={cust:'',cname:'',date:'',place:'',cargo:'',kg:'',slot:'終日',veh:0};PLN_QUOTE=null;renderPlan();return}
+  if(m==='quote'){b.disabled=true;plnMakeQuote().then(renderPlan);return}
+  if(m==='quote-copy'){var ta=$('quote-text'),mg=$('quote-msg');if(ta&&navigator.clipboard)navigator.clipboard.writeText(ta.value).then(function(){if(mg)mg.textContent='コピーしました'},function(){ta.select();if(mg)mg.textContent='選択しました。Ctrl+C でコピーしてください'});else if(ta){ta.select();if(mg)mg.textContent='選択しました。Ctrl+C でコピーしてください'}return}
   var kg=parseInt(q.kg,10),miss=[];if(!q.cust)miss.push('荷主');if(q.cust==='new'&&!String(q.cname).trim())miss.push('新しい荷主名');if(!q.place)miss.push('行き先');if(!(kg>0))miss.push('重量');if(!String(q.cargo).trim())miss.push('荷物');
   if(miss.length){PLN_NOTE='受付に足りない項目：'+miss.join('、');renderPlan();return}
   var cid=+q.cust;if(q.cust==='new'){cid=nextId(PLN.C);PLN.C.push({id:cid,n:String(q.cname).trim(),via:'電話',who:'',tel:'',fax:'',mail:''})}
