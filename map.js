@@ -12,6 +12,10 @@
   function build(el){
     var map=L.map(el,{zoomControl:true,attributionControl:true,dragging:!L.Browser.mobile,tap:false,minZoom:5,maxZoom:18,zoomSnap:0.5});
     L.tileLayer(TILE,{maxZoom:18,maxNativeZoom:18,attribution:ATTR}).addTo(map);
+    // ページをスクロールしている時に地図が勝手に拡大・縮小しないよう、クリックしてからホイールを効かせる
+    map.scrollWheelZoom.disable();
+    map.on('click focus',function(){map.scrollWheelZoom.enable()});
+    map.on('mouseout blur',function(){map.scrollWheelZoom.disable()});
     var layer=L.layerGroup().addTo(map);
     var inst={map:map,layer:layer,key:null,pendingFit:null,el:el};
     var Fit=L.Control.extend({options:{position:'topleft'},onAdd:function(){
@@ -37,7 +41,7 @@
     var inst=INST[id];
     if(inst&&inst.host===host&&host.contains(inst.el))return inst;
     if(inst){try{inst.map.remove()}catch(e){}}
-    host.innerHTML='<div class="lmhead"></div><div class="lmap" role="application" aria-label="地図（ホイールやボタンで拡大・縮小できます）"></div><div class="lmnote small mut"></div>';
+    host.innerHTML='<div class="lmhead"></div><div class="lmap" role="application" aria-label="地図（ボタン、またはクリックしてからホイールで拡大・縮小できます）"></div><div class="lmnote small mut"></div>';
     var el=host.querySelector('.lmap');
     inst=build(el);inst.host=host;inst.head=host.querySelector('.lmhead');inst.note=host.querySelector('.lmnote');
     INST[id]=inst;return inst;

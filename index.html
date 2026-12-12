@@ -1541,7 +1541,7 @@ function updateOps(){
   tr.forEach(function(t){if(t.state==='出発前'||t.state==='帰着済み')return;var bad=t.late.length||t.delay;
     items.push({k:'car',lat:t.pos.lat,lon:t.pos.lon,text:String(t.i+1),color:t.v.color,bad:bad,tip:t.v.name+'（'+t.v.driver+'）'+t.state})});
   lmDraw('ops-map',{key:(REGNOW||'tokyo')+'|'+S.stops.length+'|'+S.stops[0].lat+'|'+S.stops[S.stops.length-1].lon,pts:pts,items:items,head:'',
-    note:'丸の数字＝車両の現在位置（疑似）／太線＝走ってきた軌跡／点線＝予定ルート／灰色の点＝配送済み／赤い縁＝遅れ見込み／ホイールで拡大・縮小、ドラッグで移動<br>地図：国土地理院タイル'});
+    note:'丸の数字＝車両の現在位置（疑似）／太線＝走ってきた軌跡／点線＝予定ルート／灰色の点＝配送済み／赤い縁＝遅れ見込み／地図をクリックしてからホイールで拡大・縮小、ドラッグで移動<br>地図：国土地理院タイル'});
   // alerts
   var al='',lateAll=[];tr.forEach(function(t){t.late.forEach(function(L){lateAll.push(L)})});
   lateAll.slice(0,6).forEach(function(L,n){
@@ -1614,7 +1614,7 @@ function renderMap(cur){
   [0].concat(S.depotIds||[]).forEach(function(did){var D0=S.stops[did];items.push({k:'depot',lat:D0.lat,lon:D0.lon,text:D0.name})});
   if(REGNOW==='taka')LABELS_TAKA.forEach(function(L0){items.push({k:'lab',lat:L0[1],lon:L0[2],text:L0[0]})});
   lmDraw('map',{key:(REGNOW||'tokyo')+'|'+S.stops.length+'|'+S.stops[0].lat+'|'+S.stops[S.stops.length-1].lon,pts:pts,items:items,
-    head:'<h2>配送ルート<small>点線は条件違反あり'+(REGNOW==='taka'?'':'／水色の輪＝冷蔵・青の輪＝冷凍')+'／ホイールで拡大・縮小、ドラッグで移動</small></h2>',
+    head:'<h2>配送ルート<small>点線は条件違反あり'+(REGNOW==='taka'?'':'／水色の輪＝冷蔵・青の輪＝冷凍')+'／地図をクリックしてからホイールで拡大・縮小、ドラッグで移動</small></h2>',
     note:'<span class="mut small">地図：国土地理院タイル'+(CFG.osrm?'／道路：© OpenStreetMap contributors':'')+'</span>'});
 }
 
