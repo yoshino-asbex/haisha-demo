@@ -17,7 +17,11 @@
     map.on('click focus',function(){map.scrollWheelZoom.enable()});
     map.on('mouseout blur',function(){map.scrollWheelZoom.disable()});
     var layer=L.layerGroup().addTo(map);
-    var inst={map:map,layer:layer,key:null,pendingFit:null,el:el};
+    var inst={map:map,layer:layer,key:null,pendingFit:null,el:el,fitting:false,touched:false,w:0};
+    // 自分で動かした後は、自動で表示範囲を戻さない
+    map.on('movestart zoomstart',function(){if(!inst.fitting)inst.touched=true});
+    // 画面の幅が変わった時（スマホで読み込み直後に幅が確定する等）は、まだ触っていなければ全体表示をやり直す
+    if(window.ResizeObserver){new ResizeObserver(function(){var w=el.clientWidth;if(!w||Math.abs(w-inst.w)<8)return;inst.w=w;if(inst.touched){map.invalidateSize()}else fit(inst)}).observe(el)}
     var Fit=L.Control.extend({options:{position:'topleft'},onAdd:function(){
       var b=L.DomUtil.create('div','leaflet-bar lmfit'),a=L.DomUtil.create('a','',b);
       a.href='#';a.title='全体を表示';a.setAttribute('role','button');a.setAttribute('aria-label','全体を表示');a.textContent='全体';
@@ -32,8 +36,10 @@
     var pts=inst.pts;if(!pts||!pts.length)return;
     if(!inst.el.clientWidth){inst.pendingFit=true;return}
     inst.map.invalidateSize();
-    inst.map.fitBounds(L.latLngBounds(pts),{padding:[30,30],maxZoom:13});
-    inst.pendingFit=false;
+    inst.fitting=true;inst.touched=false;
+    inst.map.once('moveend',function(){inst.fitting=false});
+    inst.map.fitBounds(L.latLngBounds(pts),{padding:[30,30],maxZoom:13,animate:false});
+    inst.fitting=false;inst.pendingFit=false;
   }
 
   function get(id){
