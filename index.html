@@ -1948,7 +1948,7 @@ document.addEventListener('drop',function(e){dragY=null;clearInterval(dragTimer)
 function exportData(Pin){
   var P=Pin||plans[mode],cur=evalPlan(P),t=cur.t,V=S.vehicles,st=S.stops;
   var label=mode==='auto'?'自動配車':'従来の手組み（想定）';
-  var sum=[['配車計画サマリー'],['案',label],['作成日時',new Date().toLocaleString('ja-JP')],['出発地',st[0].name],[],
+  var sum=[['配車計画サマリー'],['案',label],['承認',!Pin&&window.pilotStatusText?pilotStatusText():'未承認（案）'],['作成日時',new Date().toLocaleString('ja-JP')],['出発地',st[0].name],[],
     ['概算コスト(円/日)',Math.round(t.cost)],['総走行距離(km)',Math.round(t.dist*10)/10],['使用車両(台)',t.used],['平均積載率(%)',Math.round(t.rate*100)],['条件違反(件)',t.viol],[],
     ['車両','ドライバー','車種・温度帯','使用設定','配送件数','積載量(kg)','積載量上限(kg)','積載率(%)','走行距離(km)','開始','帰着','拘束時間','運転時間','概算コスト(円)','状態']];
   V.forEach(function(v,i){var x=cur.per[i],n=x.nStops,fl=[];
@@ -2178,7 +2178,7 @@ function hsStart(){
   ordSave=function(){o1();hsQueue('order')};
   plnSave=function(){p1();hsQueue('plan')};
   hsStat('読み込み中…',true);
-  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
+  return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);if(window.pilotLoadApprovals)pilotLoadApprovals();dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
 }
 var hsHooked=false,hsSetup=false;
 function hsSignedIn(j){
@@ -2206,7 +2206,7 @@ $('hs-form').addEventListener('submit',function(ev){
     })
   }).catch(function(){$('hs-err').textContent='通信できませんでした'})
 });
-function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);dpHash()}).catch(function(){})}
+function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);if(window.pilotLoadApprovals)pilotLoadApprovals();dpHash()}).catch(function(){})}
 document.addEventListener('click',function(ev){
   var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){hsForget();location.reload()})}
 });

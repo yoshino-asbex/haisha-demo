@@ -46,6 +46,12 @@ test('順番と担当車両の変更が残る', async () => {
   assert.ok(items.some((x) => x.action === '条件違反を確認して保存'));
 });
 
+test('日報の空の行ができただけでは、記録しない', async () => {
+  const n = (await log()).length;
+  await disp('PUT', 'state', { key: 'dispatch', version: 3, data: disp1([[2], [3, 1]], { rep: { 1: { st: 0, at: '', note: '' } } }) });
+  assert.equal((await log()).length, n);
+});
+
 test('版がずれた保存は、記録も上書きもしない', async () => {
   const n = (await log()).length;
   const r = await disp('PUT', 'state', { key: 'plan', version: 1, data: plan(9) });

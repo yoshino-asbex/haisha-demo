@@ -1,5 +1,6 @@
 import { db, dbKey, KEYS, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
 import { requireUser, audit } from './_auth.js';
+import { revokeForDispatch, revokeForPlan } from './_approval.js';
 
 // GET  /api/history?key=plan        -> recent saves (newest first)
 // POST /api/history {id}            -> restore the data saved in that history row (as a new save)
@@ -26,11 +27,14 @@ export default async function handler(req, res) {
       const own = ws === 'demo' ? !key.includes(':') : key.startsWith(ws + ':');
       if (!own) return sendJson(res, 404, { error: 'not found' });
       const text = JSON.stringify(data);
+      const before = (await sql`SELECT data FROM app_state WHERE key = ${key}`)[0];
       const rows = await sql`
         INSERT INTO app_state (key, data, version, updated_at) VALUES (${key}, ${text}::jsonb, 1, now())
         ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, version = app_state.version + 1, updated_at = now()
         RETURNING version`;
       await recordHistory(sql, key, rows[0].version, text);
+      if (key.endsWith('dispatch')) await revokeForDispatch(sql, ws, me, data);
+      if (key.endsWith('plan')) await revokeForPlan(sql, ws, me, before?.data, data);
       await audit(sql, ws, me, '保存の履歴から復元', [key.replace(/^[a-z]+:/, '') + ' の履歴番号 ' + id]);
       return sendJson(res, 200, { key: key.replace(/^[a-z]+:/, ''), version: rows[0].version });
     }

@@ -85,6 +85,9 @@ function diffPlanRoutes(d, a, b, lines, head) {
   for (const v of reordered) lines.push(head + veh(v) + 'の順番：' + b.routes[v].filter((id) => id !== 0).map(name).join(' → '));
 }
 
+// 日報は、画面を開いただけで空の行ができる。入力のある行だけを比べる。
+const entered = (rep) => Object.entries(rep || {}).filter(([, p]) => p && (p.at || p.m || p.note || p.st === 1 || p.st === 2));
+
 export function diffDispatch(prev, next) {
   const a = dispatchDays(prev), b = dispatchDays(next), lines = [];
   for (const [day, d] of b) {
@@ -97,7 +100,7 @@ export function diffDispatch(prev, next) {
     if (!same(old.usable, d.usable)) lines.push(head + '使用する車両を変更');
     if (!same(old.nights, d.nights)) lines.push(head + '泊まり運行の設定を変更');
     if (!same(old.locks, d.locks)) lines.push(head + '担当の固定を変更');
-    if (!same(old.rep, d.rep)) lines.push(head + '日報の実績を変更');
+    if (!same(entered(old.rep), entered(d.rep))) lines.push(head + '日報の実績を変更');
   }
   if (prev && next && (prev.st !== next.st || prev.md !== next.md)) lines.push('出発時刻か拘束時間の上限を変更');
   return cap(lines);

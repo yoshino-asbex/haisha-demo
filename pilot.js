@@ -42,8 +42,19 @@ function viewerLoad(user){
 function viewerHead(u){
   return '<div class="dh"><b>'+u.veh+'号車　'+esc(u.name)+'</b><button type="button" data-pl="reload">更新</button> <button type="button" id="hs-pw">パスワード変更</button> <button type="button" id="hs-out">ログアウト</button></div>';
 }
-function viewerBody(){return '<p class="dn">承認された運行指示書は、まだありません。</p>'}
-window.pilotViewerBody=function(fn){viewerBody=fn};
+function viewerBody(j){
+  if(!j.items.length)return '<p class="dn">承認された運行指示書は、まだありません。</p>';
+  return j.items.map(function(it){
+    var v=it.vehicle,h='<div class="dc dsys"><b>'+esc(it.label)+'　確定</b><br><span class="small">承認：'+esc(it.approvedBy)+'　'+esc(new Date(it.approvedAt).toLocaleString('ja-JP'))+'</span></div>';
+    if(!v||!v.ids.length)return h+'<p class="dn">この日の運行はありません。</p>';
+    h+='<div class="dc dsys">'+esc(v.name)+'（'+esc(v.driver)+'）　'+esc(v.home)+'　<b>'+esc(v.depart)+'</b> 出発</div>';
+    v.rows.forEach(function(r){
+      if(r.sys){h+='<div class="dc dsys">'+esc(r.sys)+'</div>';return}
+      h+='<div class="dc'+(r.late?' dlate':'')+'"><div><span class="dn1">'+r.n+'</span> <b>'+esc(r.name)+'</b></div><div class="dt">'+esc(r.arrive)+' 着予定'+(r.late?'（時間指定に遅れます）':'')+'　'+r.w+'kg'+(r.tw?'　指定 '+esc(r.tw):'')+'</div><div class="dbtn"><a class="dmap" href="https://www.google.com/maps/search/?api=1&query='+(+r.lat)+','+(+r.lon)+'" target="_blank" rel="noopener">地図で開く</a></div></div>';
+    });
+    return h+'<div class="dc dsys">帰着予定 <b>'+esc(v.finish)+'</b></div>';
+  }).join('');
+}
 
 /* ---------- パスワード変更 ---------- */
 var pw=document.createElement('div');pw.id='pwbox';
@@ -191,6 +202,82 @@ window.edit=function(fn){
     edit0(fn);
   });
 };
+
+/* ---------- 承認：承認されるまでは「案」 ---------- */
+var APPR=[];
+var bar=document.createElement('div');bar.id='appr';bar.className='card';bar.style.marginBottom='12px';bar.hidden=true;
+$('pane-dispatch').insertBefore(bar,$('pane-dispatch').firstChild);
+function dayKey(){
+  if(!S)return null;
+  if(DAYS)return S.source==='plan'&&DAYS[curDay]&&DAYS[curDay].date||null;
+  if(S.source==='sample')return 'sample';
+  return S.source==='plan'&&DP.src&&DP.src.date||null;
+}
+function signature(){
+  var r=dpRec(),day=dayKey();if(!r||!day)return null;
+  var d=r.kind==='plans'?r.days.filter(function(x){return x.date===day})[0]:r;
+  return d&&d[mode]?JSON.stringify([d[mode].routes,d.names||[d.ns],d.usable,d.nights,r.st]):null;
+}
+function current(){
+  var day=dayKey(),a=APPR.filter(function(x){return x.day===day&&x.mode===mode})[0];
+  return a&&a.sig===signature()?a:null;
+}
+function loggedIn(){return typeof HS!=='undefined'&&HS.on&&HS.user&&HS.user.role!=='viewer'}
+function when(a){return new Date(a.at).toLocaleString('ja-JP')}
+window.pilotStatusText=function(){var a=loggedIn()&&current();return a?'確定（承認者 '+a.user_name+'　'+when(a)+'）':'未承認（案）'};
+function paint(){
+  if(!loggedIn()||!S){bar.hidden=true;return}
+  bar.hidden=false;
+  var day=dayKey(),a=current(),admin=HS.user.role==='admin';
+  if(!day){bar.innerHTML='<b>案（未承認）</b>　<span class="mut small">取り込んだデータや、日付のない配車は、承認の対象外です。</span>';return}
+  bar.innerHTML=a?'<b class="good">確定（承認済み）</b>　承認者：'+esc(a.user_name)+'　'+esc(when(a))+(admin?'　<button type="button" class="noprint" data-pl="ap-revoke">承認を取り消す</button>':'')
+    :'<b class="bad">案（未承認）</b>　<span class="small">管理者が承認するまで、運行指示書は確定ではありません。ドライバーの画面にも出ません。</span>'+(admin?'　<button type="button" class="primary noprint" data-pl="ap-ok">この配車案を承認する</button>':'');
+  var h=$('detail').querySelector('h2');
+  if(h){var t=h.querySelector('.aptag');if(!t){t=document.createElement('span');h.insertBefore(t,h.firstChild)}t.className='aptag '+(a?'good':'bad');t.textContent=a?'【確定】':'【案】'}
+}
+function loadApprovals(){
+  if(!loggedIn())return Promise.resolve();
+  return api('/api/approve').then(function(j){APPR=j.items;paint()}).catch(function(){APPR=[];paint()});
+}
+var render0=window.render;
+window.render=function(){render0.apply(this,arguments);paint()};
+var push0=window.hsPush;
+window.hsPush=function(key){return push0(key).then(function(){if(key!=='order')return loadApprovals()})};
+function buildSheet(){
+  var cur=evalPlan(plans[mode]),day=dayKey();
+  return {label:day==='sample'?'サンプル':mdw(day),vehicles:S.vehicles.map(function(v,i){
+    var x=cur.per[i],rt=plans[mode].routes[i],n=0,rows=[];
+    if(x.used)rt.forEach(function(id,k){var r=x.rows[k];
+      if(id===0){rows.push({sys:'デポに戻って再積込（'+hm(r.arrive)+'着）'});return}
+      var s=S.stops[id];n++;rows.push({n:n,name:s.name,w:s.w,arrive:hm(r.arrive),late:!!r.late,tw:(s.tw0>0||s.tw1<1440)?twLabel(s):'',lat:s.lat,lon:s.lon})});
+    if(x.used&&x.slept)rows.push({sys:'宿泊：'+hm(x.restAt)+'〜'+hm(x.wakeAt)});
+    return {name:v.name,driver:v.driver,ids:rt.filter(function(id){return id!==0}),home:S.stops[homeOf(v,S)].name,depart:x.used?hm(x.depart):'',finish:x.used?hm(x.finish):'',rows:rows};
+  })};
+}
+function saveNow(){
+  return new Promise(function(res){
+    (function wait(){if(HS.busy.dispatch){setTimeout(wait,200);return}clearTimeout(HS.timers.dispatch);hsPush('dispatch').then(res)})();
+  });
+}
+function approve(){
+  if(solving){alert('配車を計算中です。終わってから承認してください。');return}
+  var v=violations(plans[mode]),list=Object.keys(v).map(function(k){return v[k].text}),S0=S,day=dayKey(),m=mode;
+  var go=list.length?ask('条件違反があります。このまま承認しますか',list,'違反を承知して承認'):Promise.resolve(true);
+  go.then(function(ok){
+    if(!ok||S!==S0)return;
+    return saveNow().then(function(){return api('/api/approve','POST',{day:day,mode:m,sheet:buildSheet(),ack:list})}).then(loadApprovals);
+  }).catch(function(e){alert(e.message)});
+}
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('[data-pl^="ap-"]');if(!b)return;
+  if(b.getAttribute('data-pl')==='ap-ok')approve();
+  else if(confirm('承認を取り消して、「案」に戻します。よろしいですか？'))api('/api/approve','POST',{action:'revoke',day:dayKey()}).then(loadApprovals).catch(function(e){alert(e.message)});
+});
+var drvOpen0=window.drvOpen;
+window.drvOpen=function(vi){drvOpen0(vi);var h=$('drv').querySelector('.dh');if(h&&loggedIn()){var s=document.createElement('b');s.className=current()?'good':'bad';s.textContent=current()?'【確定】':'【案】';h.insertBefore(s,h.firstChild)}};
+var drvText0=window.drvText;
+window.drvText=function(vi){return (loggedIn()?(current()?'【確定】':'【案・未承認】'):'')+drvText0(vi)};
+window.pilotLoadApprovals=loadApprovals;
 
 hsInit();
 })();

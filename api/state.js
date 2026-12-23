@@ -1,5 +1,6 @@
 import { db, dbKey, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
 import { requireUser, audit } from './_auth.js';
+import { revokeForDispatch, revokeForPlan } from './_approval.js';
 import { diffPlan, diffOrder, diffDispatch } from './_diff.js';
 
 const DIFF = { plan: diffPlan, order: diffOrder, dispatch: diffDispatch };
@@ -45,6 +46,8 @@ export default async function handler(req, res) {
       await recordHistory(sql, k, rows[0].version, text);
       const lines = DIFF[key](before ? before.data : null, data);
       if (lines.length) await audit(sql, ws, me, ACTION[key], lines);
+      if (key === 'dispatch') await revokeForDispatch(sql, ws, me, data);
+      if (key === 'plan' && before) await revokeForPlan(sql, ws, me, before.data, data);
       // 条件違反を画面で確認してから保存した場合は、その内容も残す
       const ack = Array.isArray(body.ack) ? body.ack.filter((x) => typeof x === 'string').slice(0, 30).map((x) => x.slice(0, 200)) : [];
       if (ack.length) await audit(sql, ws, me, '条件違反を確認して保存', ack);
