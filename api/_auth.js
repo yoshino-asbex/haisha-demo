@@ -17,6 +17,10 @@ export async function ensureSchema(sql) {
   await sql`CREATE TABLE IF NOT EXISTS audit_log (
     id bigserial PRIMARY KEY, ws text, at timestamptz NOT NULL DEFAULT now(), user_id bigint,
     user_name text NOT NULL, role text, action text NOT NULL, detail jsonb NOT NULL DEFAULT '[]'::jsonb)`;
+  await sql`CREATE TABLE IF NOT EXISTS reports (
+    ws text NOT NULL, day text NOT NULL, k text NOT NULL, st int NOT NULL, at text NOT NULL,
+    user_id int NOT NULL, user_name text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (ws, day, k))`;
   await sql`CREATE TABLE IF NOT EXISTS approvals (
     id bigserial PRIMARY KEY, ws text NOT NULL, day text NOT NULL, mode text NOT NULL, sig text NOT NULL,
     sheet jsonb NOT NULL, user_id bigint NOT NULL, user_name text NOT NULL,

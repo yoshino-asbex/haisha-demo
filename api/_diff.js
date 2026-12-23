@@ -51,7 +51,7 @@ export function diffOrder(prev, next) {
 export function dispatchDays(rec) {
   const out = new Map();
   if (!rec) return out;
-  if (rec.kind === 'plans') for (const d of rec.days || []) out.set(d.date, d);
+  if (rec.kind === 'plans' || rec.kind === 'import') for (const d of rec.days || []) out.set(d.date, d);
   else out.set(rec.kind === 'plan' ? rec.date : 'sample', rec);
   return out;
 }
@@ -86,7 +86,8 @@ function diffPlanRoutes(d, a, b, lines, head) {
 }
 
 // 日報は、画面を開いただけで空の行ができる。入力のある行だけを比べる。
-const entered = (rep) => Object.entries(rep || {}).filter(([, p]) => p && (p.at || p.m || p.note || p.st === 1 || p.st === 2));
+const entered = (rep) => Object.entries(rep || {}).filter(([, p]) => p && (p.at || p.m || p.note || p.st === 1 || p.st === 2) &&
+  !(p.drv && p.st === p.drvSt && !p.note)); // ドライバーの報告を取り込んだだけの行は、報告側で記録済み
 
 export function diffDispatch(prev, next) {
   const a = dispatchDays(prev), b = dispatchDays(next), lines = [];

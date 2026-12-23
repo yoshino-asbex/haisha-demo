@@ -42,6 +42,7 @@ function viewerLoad(user){
 function viewerHead(u){
   return '<div class="dh"><b>'+u.veh+'号車　'+esc(u.name)+'</b><button type="button" data-pl="reload">更新</button> <button type="button" id="hs-pw">パスワード変更</button> <button type="button" id="hs-out">ログアウト</button></div>';
 }
+function repBtn(it,r,st,label,cls){return '<button type="button" class="'+(cls||'')+'" data-pl="rp" data-day="'+esc(it.day)+'" data-id="'+r.id+'" data-st="'+st+'">'+label+'</button>'}
 function viewerBody(j){
   if(!j.items.length)return '<p class="dn">承認された運行指示書は、まだありません。</p>';
   return j.items.map(function(it){
@@ -50,7 +51,9 @@ function viewerBody(j){
     h+='<div class="dc dsys">'+esc(v.name)+'（'+esc(v.driver)+'）　'+esc(v.home)+'　<b>'+esc(v.depart)+'</b> 出発</div>';
     v.rows.forEach(function(r){
       if(r.sys){h+='<div class="dc dsys">'+esc(r.sys)+'</div>';return}
-      h+='<div class="dc'+(r.late?' dlate':'')+'"><div><span class="dn1">'+r.n+'</span> <b>'+esc(r.name)+'</b></div><div class="dt">'+esc(r.arrive)+' 着予定'+(r.late?'（時間指定に遅れます）':'')+'　'+r.w+'kg'+(r.tw?'　指定 '+esc(r.tw):'')+'</div><div class="dbtn"><a class="dmap" href="https://www.google.com/maps/search/?api=1&query='+(+r.lat)+','+(+r.lon)+'" target="_blank" rel="noopener">地図で開く</a></div></div>';
+      h+='<div class="dc'+(r.late?' dlate':'')+'"><div><span class="dn1">'+r.n+'</span> <b>'+esc(r.name)+'</b></div><div class="dt">'+esc(r.arrive)+' 着予定'+(r.late?'（時間指定に遅れます）':'')+'　'+r.w+'kg'+(r.tw?'　指定 '+esc(r.tw):'')+'</div><div class="dbtn"><a class="dmap" href="https://www.google.com/maps/search/?api=1&query='+(+r.lat)+','+(+r.lon)+'" target="_blank" rel="noopener">地図で開く</a> '+
+        (r.done?'<span class="dfin">'+(r.st===1?'不在・持戻り':'完了')+' '+esc(r.done)+'</span> '+repBtn(it,r,3,'取り消し')
+          :repBtn(it,r,0,'完了','primary')+' '+repBtn(it,r,1,'不在・持戻り'))+'</div></div>';
     });
     return h+'<div class="dc dsys">帰着予定 <b>'+esc(v.finish)+'</b></div>';
   }).join('');
@@ -115,6 +118,7 @@ document.addEventListener('click',function(ev){
   var a=b.getAttribute('data-pl'),id=+b.getAttribute('data-id'),u=USERS.filter(function(x){return x.id===id})[0];
   if(a==='pw-close')pw.className='';
   else if(a==='reload')viewerLoad(HS.user);
+  else if(a==='rp'){b.disabled=true;api('/api/driver','POST',{day:b.getAttribute('data-day'),id:id,st:+b.getAttribute('data-st')}).then(function(){viewerLoad(HS.user)}).catch(function(e){alert(e.message);viewerLoad(HS.user)})}
   else if(a==='unlock')change({id:id,unlock:true});
   else if(a==='active'){if(confirm(u.name+'さんの利用を'+(u.active?'停止':'再開')+'します。よろしいですか？'))change({id:id,active:!u.active})}
   else if(a==='reset'){var p=prompt(u.name+'さんの新しいパスワード（8文字以上）');if(p)change({id:id,password:p})}
@@ -124,15 +128,38 @@ document.addEventListener('click',function(ev){
 // 保存内容に、配送先の名前を添える（記録を番号ではなく名前で残すため）
 var dpRec0=window.dpRec;
 window.dpRec=function(){
-  var r=dpRec0();if(!r)return r;
+  var r=S&&S.source==='import'?importRec():dpRec0();if(!r)return r;
   var names=function(s){return s.stops.map(function(x){return x.name})};
-  if(r.kind==='plans')r.days.forEach(function(d,i){d.names=names(DAYS[i].S)});else r.names=names(S);
+  if(r.kind==='plans')r.days.forEach(function(d,i){d.names=names(DAYS[i].S)});else if(r.kind!=='import')r.names=names(S);
   var xt=window.xtState&&xtState();if(xt)r.xt={day:dayKey(),sc:r.sc||null,seed:r.seed||null,state:xt};
   return r;
 };
+// 取り込みデータの配送日（日付の形でなければ import）
+function importDay(sc){var d=(sc.stops[1]&&sc.stops[1].date)||'';return /^\d{4}-\d\d-\d\d$/.test(d)?d:'import'+(d?':'+d:'')}
+function importRec(){
+  if(DAYS)dayStash();
+  var list=DAYS||[{S:S,plans:{auto:plans.auto,man:plans.man},edited:edited,solved:true,label:''}];
+  return {v:1,kind:'import',at:new Date().toISOString(),st:+$('st').value,md:+$('md').value,cur:curDay,sub:$('sub').textContent,mode:mode,
+    days:list.map(function(d){return {date:importDay(d.S),label:d.label||'',solved:!!d.solved,edited:!!d.edited,nv:d.S.vehicles.length,ns:d.S.stops.length,
+      stops:d.S.stops,vehicles:d.S.vehicles,names:d.S.stops.map(function(x){return x.name}),auto:d.plans.auto,man:d.plans.man,locks:d.S.locks||{},rep:d.S.rep||{},
+      usable:d.S.vehicles.map(function(v){return v.usable===false?0:1}),nights:d.S.vehicles.map(function(v){return v.nights||0})}})};
+}
+function importRestore(rec){
+  var days=(rec.days||[]).filter(function(q){return q.stops&&q.vehicles&&dpOk(q.auto,q.nv,q.ns)&&dpOk(q.man,q.nv,q.ns)});
+  if(!days.length||days.length!==rec.days.length)return;
+  $('st').value=String(rec.st);$('md').value=String(rec.md);readOpt();DP.src=null;
+  var built=days.map(function(q){
+    var sc=buildScenario(1,q.stops,q.vehicles,'import');sc.locks=q.locks||{};sc.rep=q.rep||{};
+    return {label:q.label,S:sc,plans:{auto:q.auto,man:q.man},solved:!!q.solved,edited:!!q.edited,sel:0};
+  });
+  curDay=Math.min(Math.max(rec.cur||0,0),built.length-1);
+  DAYS=built.length>1?built:null;var d=built[curDay];if(!DAYS)curDay=0;
+  S=d.S;plans.auto=d.plans.auto;plans.man=d.plans.man;sel=0;edited=d.edited;mode=rec.mode==='man'?'man':'auto';
+  setSampleMode(false);$('sub').textContent=rec.sub||'取り込んだデータ';render();if(DAYS)renderDays();
+}
 var dpRestore0=window.dpRestore;
 window.dpRestore=function(rec){
-  dpRestore0(rec);
+  if(rec&&rec.kind==='import'){try{importRestore(rec)}catch(e){console.error('dispatch restore',e)}}else dpRestore0(rec);
   if(!rec||!window.xtRestore)return;
   var xt=rec.xt;
   xtRestore(xt&&xt.day===dayKey()?xt.state:null);
@@ -217,13 +244,14 @@ var bar=document.createElement('div');bar.id='appr';bar.className='card';bar.sty
 $('pane-dispatch').insertBefore(bar,$('pane-dispatch').firstChild);
 function dayKey(){
   if(!S)return null;
-  if(DAYS)return S.source==='plan'&&DAYS[curDay]&&DAYS[curDay].date||null;
+  if(DAYS&&S.source!=='import')return S.source==='plan'&&DAYS[curDay]&&DAYS[curDay].date||null;
   if(S.source==='sample')return 'sample';
+  if(S.source==='import')return importDay(S);
   return S.source==='plan'&&DP.src&&DP.src.date||null;
 }
 function signature(){
   var r=dpRec(),day=dayKey();if(!r||!day)return null;
-  var d=r.kind==='plans'?r.days.filter(function(x){return x.date===day})[0]:r;
+  var d=r.days?r.days.filter(function(x){return x.date===day})[0]:r;
   return d&&d[mode]?JSON.stringify([d[mode].routes,d.names||[d.ns],d.usable,d.nights,r.st]):null;
 }
 function current(){
@@ -237,7 +265,7 @@ function paint(){
   if(!loggedIn()||!S){bar.hidden=true;return}
   bar.hidden=false;
   var day=dayKey(),a=current(),admin=HS.user.role==='admin';
-  if(!day){bar.innerHTML='<b>案（未承認）</b>　<span class="mut small">取り込んだデータや、日付のない配車は、承認の対象外です。</span>';return}
+  if(!day){bar.innerHTML='<b>案（未承認）</b>　<span class="mut small">この配車は、承認の対象外です。</span>';return}
   bar.innerHTML=a?'<b class="good">確定（承認済み）</b>　承認者：'+esc(a.user_name)+'　'+esc(when(a))+(admin?'　<button type="button" class="noprint" data-pl="ap-revoke">承認を取り消す</button>':'')
     :'<b class="bad">案（未承認）</b>　<span class="small">管理者が承認するまで、運行指示書は確定ではありません。ドライバーの画面にも出ません。</span>'+(admin?'　<button type="button" class="primary noprint" data-pl="ap-ok">この配車案を承認する</button>':'');
   var h=$('detail').querySelector('h2');
@@ -245,19 +273,35 @@ function paint(){
 }
 function loadApprovals(){
   if(!loggedIn())return Promise.resolve();
-  return api('/api/approve').then(function(j){APPR=j.items;paint()}).catch(function(){APPR=[];paint()});
+  return api('/api/approve').then(function(j){APPR=j.items;paint();applyReports(j.reports||[])}).catch(function(){APPR=[];paint()});
 }
+function applyReports(list){
+  if(!S||!list.length)return;
+  if(solving){setTimeout(function(){applyReports(list)},800);return}
+  var targets=DAYS?DAYS.map(function(d,i){var sc=i===curDay?S:d.S;return {day:sc.source==='import'?importDay(sc):d.date,S:sc}}):[{day:dayKey(),S:S}],changed=false;
+  list.forEach(function(r){
+    var cut=r.k.indexOf(':'),id=+r.k.slice(0,cut),name=r.k.slice(cut+1);
+    targets.forEach(function(t){
+      if(t.day!==r.day||!t.S.stops[id]||t.S.stops[id].name!==name)return;
+      var rep=t.S.rep||(t.S.rep={}),old=rep[id];if(old&&old.drv===r.updated_at)return;
+      rep[id]={st:r.st,drvSt:r.st,drv:r.updated_at,at:r.at,m:r.st===3?0:1,note:(old&&old.note)||''};changed=true;
+    });
+  });
+  if(changed){render();if(typeof renderAfter==='function')renderAfter();dpSave()}
+}
+// 配車の画面を開いている間は、ドライバーの報告を定期的に取り込む
+setInterval(function(){if(!document.hidden&&loggedIn()&&DP.ready)loadApprovals()},60000);
 var render0=window.render;
 window.render=function(){render0.apply(this,arguments);paint()};
 var push0=window.hsPush;
 window.hsPush=function(key){return push0(key).then(function(){if(key!=='order')return loadApprovals()})};
 function buildSheet(){
   var cur=evalPlan(plans[mode]),day=dayKey();
-  return {label:day==='sample'?'サンプル':mdw(day),vehicles:S.vehicles.map(function(v,i){
+  return {label:day==='sample'?'サンプル':day.indexOf('import')===0?'取り込みデータ'+day.slice(6).replace(':',' '):mdw(day),vehicles:S.vehicles.map(function(v,i){
     var x=cur.per[i],rt=plans[mode].routes[i],n=0,rows=[];
     if(x.used)rt.forEach(function(id,k){var r=x.rows[k];
       if(id===0){rows.push({sys:'デポに戻って再積込（'+hm(r.arrive)+'着）'});return}
-      var s=S.stops[id];n++;rows.push({n:n,name:s.name,w:s.w,arrive:hm(r.arrive),late:!!r.late,tw:(s.tw0>0||s.tw1<1440)?twLabel(s):'',lat:s.lat,lon:s.lon})});
+      var s=S.stops[id];n++;rows.push({id:id,n:n,name:s.name,w:s.w,arrive:hm(r.arrive),late:!!r.late,tw:(s.tw0>0||s.tw1<1440)?twLabel(s):'',lat:s.lat,lon:s.lon})});
     if(x.used&&x.slept)rows.push({sys:'宿泊：'+hm(x.restAt)+'〜'+hm(x.wakeAt)});
     return {name:v.name,driver:v.driver,ids:rt.filter(function(id){return id!==0}),home:S.stops[homeOf(v,S)].name,depart:x.used?hm(x.depart):'',finish:x.used?hm(x.finish):'',rows:rows};
   })};
@@ -286,6 +330,7 @@ window.drvOpen=function(vi){drvOpen0(vi);var h=$('drv').querySelector('.dh');if(
 var drvText0=window.drvText;
 window.drvText=function(vi){return (loggedIn()?(current()?'【確定】':'【案・未承認】'):'')+drvText0(vi)};
 window.pilotLoadApprovals=loadApprovals;
+document.addEventListener('click',function(ev){if(ev.target.closest&&ev.target.closest('.apptab')&&loggedIn()&&DP.ready)loadApprovals()});
 
 hsInit();
 })();

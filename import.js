@@ -311,7 +311,7 @@ async function applyImport(){
       extra.forEach(function(e,k){arr.push(Object.assign({},e,{id:n+k}))});
       return buildScenario(1,arr,V,'import');
     }
-    DAYS=null;curDay=0;
+    DAYS=null;curDay=0;DP.src=null;
     if(dkeys.length>1){
       DAYS=dkeys.map(function(k){var sc=mkDay(dgrp[k]),m=manualPlan(sc,opt);return {label:dayLabel(k),S:sc,plans:{man:m,auto:clonePlan(m)},solved:false,sel:0,edited:false}});
       S=DAYS[0].S;plans.man=DAYS[0].plans.man;plans.auto=DAYS[0].plans.auto;

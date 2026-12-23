@@ -71,3 +71,21 @@ test('管理者は承認を取り消せる', async () => {
   await admin('POST', 'approve', { action: 'revoke', day: DAY });
   assert.equal((await list()).length, 0);
 });
+
+test('ドライバーは、承認済みの自分の配送先だけ「完了」「不在」を報告できる', async () => {
+  const day = '2099-02-01';
+  const data = { v: 1, kind: 'import', st: 420, md: 780, days: [{ date: day, nv: 2, ns: 3, names: ['デポ', '甲', '乙'], auto: { routes: [[1], [2]], un: [] }, man: { routes: [[1], [2]], un: [] }, usable: [1, 1], nights: [0, 0], rep: {} }] };
+  const saved = await disp('PUT', 'state', { key: 'dispatch', version: ver, data });
+  ver = saved.body.version;
+  const body = { label: '2/1', vehicles: [{ ids: [1], rows: [{ id: 1, name: '甲' }] }, { ids: [2], rows: [{ id: 2, name: '乙' }] }] };
+  assert.equal((await drv('POST', 'driver', { day, id: 2, st: 0 })).status, 403, '承認前は報告できない');
+  assert.equal((await admin('POST', 'approve', { day, mode: 'auto', sheet: body })).status, 200);
+  assert.equal((await drv('POST', 'driver', { day, id: 1, st: 0 })).status, 403, '他の車両の配送先は報告できない');
+  assert.equal((await disp('POST', 'driver', { day, id: 2, st: 0 })).status, 403);
+  assert.equal((await drv('POST', 'driver', { day, id: 2, st: 1 })).status, 200);
+  const row = (await drv('GET', 'driver')).body.items.find((x) => x.day === day).vehicle.rows[0];
+  assert.equal(row.st, 1);
+  assert.match(row.done, /^\d\d:\d\d$/);
+  assert.equal((await admin('GET', 'approve')).body.reports[0].k, '2:乙');
+  assert.ok((await admin('GET', 'audit')).body.items.some((x) => x.action === 'ドライバーの報告'));
+});

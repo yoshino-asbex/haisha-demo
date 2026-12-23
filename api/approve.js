@@ -13,13 +13,14 @@ export default async function handler(req, res) {
     const ws = me.ws;
     if (req.method === 'GET') {
       const rows = await sql`SELECT day, mode, sig, user_name, at FROM approvals WHERE ws = ${ws} AND revoked_at IS NULL ORDER BY day`;
-      return sendJson(res, 200, { items: rows });
+      const reports = await sql`SELECT day, k, st, at, user_name, updated_at FROM reports WHERE ws = ${ws}`;
+      return sendJson(res, 200, { items: rows, reports });
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' });
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'forbidden' });
     const b = readBody(req) || {};
     const day = String(b.day || '');
-    const label = day === 'sample' ? 'サンプル' : day;
+    const label = day === 'sample' ? 'サンプル' : day.startsWith('import') ? '取り込みデータ' : day;
 
     if (b.action === 'revoke') {
       const done = await sql`UPDATE approvals SET revoked_at = now(), revoke_reason = '管理者が取り消し' WHERE ws = ${ws} AND day = ${day} AND revoked_at IS NULL RETURNING id`;
