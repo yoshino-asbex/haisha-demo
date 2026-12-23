@@ -923,27 +923,33 @@ function planScore(Sx,optx,r){
   r.routes.forEach(function(rt,i){var x=simulate(rt,Sx.vehicles[i],Sx,optx);c+=x.obj+(x.feasible?0:1e6)});
   return c;
 }
-var LAST_PAR=0;
+/* 同じ入力なら同じ配車案になるように、探索の本数と乱数の種を固定する（端末の性能で本数を変えない） */
+var LAST_PAR=0,SOLVE_RUNS=4;
 function solveParallel(Sx,optx,onProg,prev){
   return new Promise(function(resolve){
-    var direct=function(){LAST_PAR=1;solve(Sx,optx,onProg,prev).then(resolve)};
+    function pick(res){var best=null;res.forEach(function(r){var sc=planScore(Sx,optx,r);if(!best||sc<best.sc)best={sc:sc,r:r}});return best.r}
+    // 並列に使えない環境では、同じ4本を順番に計算する（結果は同じ）
+    function direct(){
+      LAST_PAR=1;var res=[];
+      (function next(k){
+        if(k===SOLVE_RUNS){resolve(pick(res));return}
+        solve(Object.assign({},Sx,{seed:Sx.seed+k*101}),optx,function(p){onProg((k+p)/SOLVE_RUNS)},prev).then(function(r){res.push(r);next(k+1)});
+      })(0);
+    }
     if(typeof Worker==='undefined'||typeof Blob==='undefined'||typeof URL==='undefined'){direct();return}
-    var K=Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-1)),url,ws=[],res=[],prog=[],done=0,failed=false;
+    var url,ws=[],res=[],prog=[],done=0,failed=false;
     try{url=URL.createObjectURL(new Blob([workerSource()],{type:'text/javascript'}))}catch(e){direct();return}
     function stopAll(){ws.forEach(function(w){try{w.terminate()}catch(e){}});try{URL.revokeObjectURL(url)}catch(e){}}
     function fallback(){if(failed)return;failed=true;stopAll();direct()}
-    function finish(){
-      if(failed)return;stopAll();var best=null;
-      res.forEach(function(r){var sc=planScore(Sx,optx,r);if(!best||sc<best.sc)best={sc:sc,r:r}});
-      LAST_PAR=K;resolve(best.r);
-    }
+    // 結果は終わった順ではなく本数の番号順に並べる（同点の時にどれを選ぶかを固定する）
+    function finish(){if(failed)return;stopAll();LAST_PAR=SOLVE_RUNS;resolve(pick(res))}
     var G={SPEED:SPEED,ROAD:ROAD,LOAD_MIN:LOAD_MIN,LUNCH_MIN:LUNCH_MIN,LUNCH_FROM:LUNCH_FROM,BREAK_MIN:BREAK_MIN,CONT_MAX:CONT_MAX,MAX_DRIVE:MAX_DRIVE,WAGE:WAGE,FIXED:FIXED,BANDS:BANDS,MINPEN:MINPEN,NGPAIRS:NGPAIRS,CFG:{level:CFG.level,mix:CFG.mix},opt:optx};
     try{
-      for(var k=0;k<K;k++)(function(k){
+      for(var k=0;k<SOLVE_RUNS;k++)(function(k){
         var w=new Worker(url);ws.push(w);prog[k]=0;
         w.onmessage=function(e){var m=e.data;
-          if(m.p!=null){prog[k]=m.p;onProg(prog.reduce(function(a,b){return a+b},0)/K)}
-          else if(m.done){res.push(m.done);if(++done===K)finish()}
+          if(m.p!=null){prog[k]=m.p;onProg(prog.reduce(function(a,b){return a+b},0)/SOLVE_RUNS)}
+          else if(m.done){res[k]=m.done;if(++done===SOLVE_RUNS)finish()}
           else if(m.err)fallback()};
         w.onerror=function(){fallback()};
         w.postMessage({G:G,S:Object.assign({},Sx,{seed:Sx.seed+k*101}),opt:optx,prev:prev&&{routes:prev.routes,un:prev.un}});
