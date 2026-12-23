@@ -133,5 +133,64 @@ document.addEventListener('click',function(ev){
   var b=ev.target.closest&&ev.target.closest('[data-pl^="log-"]');if(b)loadLog(b.getAttribute('data-pl')==='log-more');
 });
 
+/* ---------- 手で変えた結果が条件違反になる時は、内容を見せて確認してから保存する ---------- */
+function violations(plan){
+  var out={};
+  plan.routes.forEach(function(rt,vi){
+    var v=S.vehicles[vi],x=simulate(rt,v,S,opt,true),n=v.name,n0=Object.keys(out).length,any=false;
+    if(!rt.length)return;
+    function add(k,val,text){out[k]={val:val,text:text};any=true}
+    (x.rows||[]).forEach(function(r){
+      if(!r.id)return;var s=S.stops[r.id];
+      if(r.late)add('late:'+r.id,r.arrive,s.name+'：到着 '+hm(r.arrive)+' が時間指定（'+twLabel(s)+'）に間に合いません（'+n+'）');
+      if(r.bad)add('veh:'+r.id,1,s.name+'：'+n+'の車両条件に合いません');
+    });
+    if(x.unusable)add('unusable:'+vi,1,n+'は使用しない設定の車両です');
+    if(x.over)add('load:'+vi,x.load,n+'：積載量の上限を超えます（'+x.load+'kg）');
+    if(x.volOver)add('vol:'+vi,x.load,n+'：容積の上限を超えます');
+    if(x.tripsOver)add('trips:'+vi,x.trips,n+'：回転数の上限を超えます');
+    if(x.dutyOver)add('duty:'+vi,x.duty,n+'：拘束時間が上限を超えます（'+dur(x.duty)+'／上限 '+dur(dutyLimit(v))+'）');
+    if(x.driveOver)add('drive:'+vi,x.drive,n+'：運転時間が上限を超えます（'+dur(x.drive)+'／上限 '+dur(driveLimit(v))+'）');
+    if(x.distOver)add('dist:'+vi,x.dist,n+'：走行距離の上限を超えます（'+Math.round(x.dist)+'km）');
+    if(x.stopsOver)add('stops:'+vi,x.nStops,n+'：件数の上限を超えます');
+    if(!any&&x.feasible===false)add('mix:'+vi,1,n+'：一緒に積めない荷物の組み合わせがあります');
+  });
+  plan.un.forEach(function(id){out['un:'+id]={val:1,text:S.stops[id].name+'：どの車両にも割り当てられていません'}});
+  return out;
+}
+window.pilotViolations=violations;
+// 変更の前後を比べ、新しく出た違反と、悪くなった違反だけを返す
+function worse(before,after){
+  return Object.keys(after).filter(function(k){return !before[k]||after[k].val>before[k].val+0.5}).map(function(k){return after[k].text});
+}
+var box=document.createElement('div');box.id='vbox';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','v-title');
+css.textContent+='#vbox{position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px}#vbox.on{display:flex}#vbox .box{background:var(--surface,#fff);border-radius:12px;padding:20px;width:100%;max-width:520px;max-height:85vh;overflow:auto}';
+document.body.appendChild(box);
+var vDone=null;
+function ask(title,list,okText){
+  box.innerHTML='<div class="box"><h2 id="v-title" class="bad" style="margin:0 0 6px;font-size:17px">'+esc(title)+'</h2><ul>'+list.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul><button type="button" id="v-no" class="primary">やめる（元に戻す）</button> <button type="button" id="v-yes">'+esc(okText)+'</button></div>';
+  box.className='on';$('v-no').focus();
+  return new Promise(function(res){vDone=res});
+}
+window.pilotAsk=ask;
+function answer(ok){box.className='';var f=vDone;vDone=null;if(f)f(ok)}
+box.addEventListener('click',function(ev){if(ev.target.id==='v-yes')answer(true);else if(ev.target.id==='v-no')answer(false)});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&vDone)answer(false)});
+var edit0=window.edit;
+window.edit=function(fn){
+  var p=clonePlan(plans[mode]),locks=S.locks;
+  S.locks=Object.assign({},locks||{});fn(p);S.locks=locks;
+  p.routes=p.routes.map(normRoute);
+  var list=worse(violations(plans[mode]),violations(p));
+  if(!list.length){edit0(fn);return}
+  var S0=S;
+  ask('この変更をすると、条件違反になります',list,'違反を承知して保存').then(function(ok){
+    if(S!==S0)return;
+    if(!ok){render();return}
+    if(typeof HS!=='undefined'&&HS.on&&dpRec())HS.ack=(HS.ack||[]).concat(list);
+    edit0(fn);
+  });
+};
+
 hsInit();
 })();

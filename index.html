@@ -1760,8 +1760,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   if(a==='jam'){OPS.delays[i]={t0:OPS.T,min:40};renderOps()}
   else if(a==='clear'){delete OPS.delays[i];renderOps()}
   else if(a==='move'){var id=+b.getAttribute('data-id'),j=+b.getAttribute('data-j'),p=+b.getAttribute('data-p');
-    delete S.locks[id];
-    edit(function(pl){pl.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});pl.un=pl.un.filter(function(x){return x!==id});pl.routes[j].splice(Math.min(p,pl.routes[j].length),0,id)})}
+    edit(function(pl){delete S.locks[id];pl.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});pl.un=pl.un.filter(function(x){return x!==id});pl.routes[j].splice(Math.min(p,pl.routes[j].length),0,id)})}
 });
 
 /* ===== 画面のタブ切り替え ===== */
@@ -1917,16 +1916,16 @@ document.addEventListener('change',function(e){
     rerun();return}
   if(act==='lock'){var lid=+el.getAttribute('data-id');if(el.checked)S.locks[lid]=sel;else delete S.locks[lid];render();return}
   if(act==='allow'){var aid=+el.getAttribute('data-id');S.stops[aid].allow=el.value===''?null:[+el.value];delete S.locks[aid];rerun();return}
-  if(act!=='move')return;var id=+el.getAttribute('data-id'),to=el.value;delete S.locks[id];
-  edit(function(p){p.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});p.un=p.un.filter(function(x){return x!==id});
+  if(act!=='move')return;var id=+el.getAttribute('data-id'),to=el.value;
+  edit(function(p){delete S.locks[id];p.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});p.un=p.un.filter(function(x){return x!==id});
     if(to==='un')p.un.push(id);else{var v=+to;p.routes[v].splice(cheapestPos(p.routes[v],id,v),0,id)}});
 });
 
 
 /* ===== ドラッグ＆ドロップで担当を変える ===== */
 function moveStop(id,to){
-  if(!S.vehicles[to]||S.vehicles[to].usable===false)return;delete S.locks[id];
-  edit(function(p){p.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});p.un=p.un.filter(function(x){return x!==id});
+  if(!S.vehicles[to]||S.vehicles[to].usable===false)return;
+  edit(function(p){delete S.locks[id];p.routes.forEach(function(r){var k=r.indexOf(id);if(k>=0)r.splice(k,1)});p.un=p.un.filter(function(x){return x!==id});
     p.routes[to].splice(cheapestPos(p.routes[to],id,to),0,id)});
 }
 var DT='.vrow,.dropchip';
