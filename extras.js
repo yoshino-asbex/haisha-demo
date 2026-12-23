@@ -5,11 +5,14 @@
 var XT={view:'chg',why:'ドライバーが休み',pick:'',busy:false,last:null};
 var XM={text:'',note:'',busy:false};
 var WHYS=['ドライバーが休み','車両の故障','事故・その他'];
+// 急な変更の結果は、その車両が外れたままの間だけ有効（戻したら表示も保存もしない）
+function stillOut(){return !!(XT.last&&S&&S.vehicles.some(function(v){return v.name===XT.last.veh&&v.usable===false}))}
 /* 急な変更の結果（外した車両と理由を含む）を、配車と一緒に保存・復元する */
 window.xtState=function(){
   if(!S)return null;
   var off=[];S.vehicles.forEach(function(v,i){if(v.usable===false&&v.absentWhy)off.push({i:i,why:v.absentWhy})});
-  return XT.last||off.length?{last:XT.last,off:off}:null;
+  var last=stillOut()?XT.last:null;
+  return last||off.length?{last:last,off:off}:null;
 };
 window.xtRestore=function(st){
   XT.last=(st&&st.last)||null;
@@ -33,7 +36,7 @@ function chgBox(){
       '<div class="field"><label for="xt-w">理由</label><select id="xt-w" data-xt="why">'+WHYS.map(function(w){return '<option'+(w===XT.why?' selected':'')+'>'+w+'</option>'}).join('')+'</select></div></div>'+
       '<p><button type="button" class="primary" data-xt-go'+(XT.busy||solving?' disabled':'')+'>'+(XT.busy?'組み直しています…':'この車両を外して組み直す')+'</button></p>';
   }else h+='<p class="small mut">使っている車両がありません。</p>';
-  var L=XT.last;
+  var L=stillOut()?XT.last:null;
   if(L){
     var by={};L.moved.forEach(function(m){var k=m.to==null?'未割当':S.vehicles[m.to]?S.vehicles[m.to].name:'—';by[k]=(by[k]||0)+1});
     var sm=Object.keys(by).map(function(k){return k+' '+by[k]+'件'}).join('、');
@@ -101,6 +104,7 @@ async function doOut(){
 async function doBack(i){
   if(XT.busy||solving||!S)return;var v=S.vehicles[i];if(!v)return;
   v.usable=true;delete v.absentWhy;XT.busy=true;
+  if(XT.last&&XT.last.veh===v.name)XT.last=null;
   try{readOpt();plans.man=manualPlan(S,opt);render();await run()}finally{XT.busy=false;renderXtra()}
 }
 
