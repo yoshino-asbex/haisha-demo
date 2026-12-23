@@ -1,5 +1,5 @@
 import { db, dbKey, KEYS, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
-import { requireUser } from './_auth.js';
+import { requireUser, audit } from './_auth.js';
 
 // GET  /api/history?key=plan        -> recent saves (newest first)
 // POST /api/history {id}            -> restore the data saved in that history row (as a new save)
@@ -31,6 +31,7 @@ export default async function handler(req, res) {
         ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, version = app_state.version + 1, updated_at = now()
         RETURNING version`;
       await recordHistory(sql, key, rows[0].version, text);
+      await audit(sql, ws, me, '保存の履歴から復元', [key.replace(/^[a-z]+:/, '') + ' の履歴番号 ' + id]);
       return sendJson(res, 200, { key: key.replace(/^[a-z]+:/, ''), version: rows[0].version });
     }
     return sendJson(res, 405, { error: 'method not allowed' });

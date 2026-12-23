@@ -109,5 +109,29 @@ document.addEventListener('click',function(ev){
   else if(a==='reset'){var p=prompt(u.name+'さんの新しいパスワード（8文字以上）');if(p)change({id:id,password:p})}
 });
 
+/* ---------- 操作記録 ---------- */
+// 保存内容に、配送先の名前を添える（記録を番号ではなく名前で残すため）
+var dpRec0=window.dpRec;
+window.dpRec=function(){
+  var r=dpRec0();if(!r)return r;
+  var names=function(s){return s.stops.map(function(x){return x.name})};
+  if(r.kind==='plans')r.days.forEach(function(d,i){d.names=names(DAYS[i].S)});else r.names=names(S);
+  return r;
+};
+var LOG=[],LOG_MORE=false;
+function loadLog(older){
+  api('/api/audit'+(older&&LOG.length?'?before='+LOG[LOG.length-1].id:'')).then(function(j){LOG=older?LOG.concat(j.items):j.items;LOG_MORE=j.more;renderLog()}).catch(function(e){$('adm-log').innerHTML='<p class="bad">'+esc(e.message)+'</p>'});
+}
+window.pilotLoadLog=function(){loadLog(false)};
+function renderLog(){
+  $('adm-log').innerHTML='<h2>操作記録<small>新しい順。画面からは消せません</small></h2><p><button type="button" data-pl="log-reload">更新</button></p>'+
+    (LOG.length?'<div class="tblwrap"><table><thead><tr><th>日時</th><th>利用者</th><th>操作</th><th>内容</th></tr></thead><tbody>'+LOG.map(function(x){
+      return '<tr><td style="white-space:nowrap">'+esc(new Date(x.at).toLocaleString('ja-JP'))+'</td><td>'+esc(x.user_name)+(x.role?'<br><span class="mut small">'+esc(ROLE_NAMES[x.role]||x.role)+'</span>':'')+'</td><td>'+esc(x.action)+'</td><td class="name small">'+(x.detail||[]).map(esc).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="small mut">記録はまだありません。</p>')+
+    (LOG_MORE?'<p><button type="button" data-pl="log-more">もっと前の記録を表示</button></p>':'');
+}
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('[data-pl^="log-"]');if(b)loadLog(b.getAttribute('data-pl')==='log-more');
+});
+
 hsInit();
 })();

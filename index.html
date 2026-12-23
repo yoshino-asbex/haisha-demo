@@ -2157,7 +2157,8 @@ function hsPush(key){
   var cur=hsCur(key);if(!cur)return Promise.resolve();
   if(HS.busy[key]){HS.dirty[key]=true;return Promise.resolve()}
   HS.busy[key]=true;hsStat('保存中…',true);
-  return hsApi('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key,version:HS.ver[key],data:cur})}).then(function(r){
+  var ack=key==='dispatch'?HS.ack:undefined;if(ack)HS.ack=undefined;
+  return hsApi('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key,version:HS.ver[key],data:cur,ack:ack})}).then(function(r){
     if(r.status===401){hsShowLogin();throw new Error('auth')}
     if(r.status===409){if(key==='dispatch'){return hsApi('/api/state?key=dispatch').then(function(q){return q.json()}).then(function(j){HS.ver.dispatch=j.version||0;if(S&&j.data&&j.data.rep){S.rep=S.rep||{};Object.keys(j.data.rep).forEach(function(k){var a=S.rep[k],b=j.data.rep[k];if(!a||(!a.at&&b&&b.at))S.rep[k]=b})}HS.dirty.dispatch=true;throw new Error('conflict')})}return hsPull(key).then(function(){hsStat('他の画面で更新されていたため、最新の内容を読み込みました',true)}).then(function(){throw new Error('conflict')})}
     if(!r.ok)throw new Error('http '+r.status);
