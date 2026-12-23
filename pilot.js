@@ -127,7 +127,15 @@ window.dpRec=function(){
   var r=dpRec0();if(!r)return r;
   var names=function(s){return s.stops.map(function(x){return x.name})};
   if(r.kind==='plans')r.days.forEach(function(d,i){d.names=names(DAYS[i].S)});else r.names=names(S);
+  var xt=window.xtState&&xtState();if(xt)r.xt={day:dayKey(),sc:r.sc||null,seed:r.seed||null,state:xt};
   return r;
+};
+var dpRestore0=window.dpRestore;
+window.dpRestore=function(rec){
+  dpRestore0(rec);
+  if(!rec||!window.xtRestore)return;
+  var xt=rec.xt;
+  xtRestore(xt&&xt.day===dayKey()?xt.state:null);
 };
 var LOG=[],LOG_MORE=false;
 function loadLog(older){

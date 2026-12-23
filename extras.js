@@ -5,6 +5,17 @@
 var XT={view:'chg',why:'ドライバーが休み',pick:'',busy:false,last:null};
 var XM={text:'',note:'',busy:false};
 var WHYS=['ドライバーが休み','車両の故障','事故・その他'];
+/* 急な変更の結果（外した車両と理由を含む）を、配車と一緒に保存・復元する */
+window.xtState=function(){
+  if(!S)return null;
+  var off=[];S.vehicles.forEach(function(v,i){if(v.usable===false&&v.absentWhy)off.push({i:i,why:v.absentWhy})});
+  return XT.last||off.length?{last:XT.last,off:off}:null;
+};
+window.xtRestore=function(st){
+  XT.last=(st&&st.last)||null;
+  ((st&&st.off)||[]).forEach(function(o){var v=S&&S.vehicles[o.i];if(v&&v.usable===false)v.absentWhy=o.why});
+  if(typeof lastCur!=='undefined'&&lastCur&&typeof renderXtra==='function')renderXtra();
+};
 var $=function(id){return document.getElementById(id)};
 function cur(){return (typeof lastCur!=='undefined'&&lastCur)?lastCur:evalPlan(plans[mode])}
 function money(n){return n<0?'−'+yen(-n):yen(n)}

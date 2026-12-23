@@ -725,7 +725,7 @@ function solve(S,opt,onProg,prev){
       for(var k=0;k<CH&&it<ITER;k++,it++){
         var T=1500*Math.pow(0.01,it/ITER),ne=[];
         for(var q=0;q<nV;q++)if(routes[q].length)ne.push(q);
-        if(!ne.length)break;
+        if(!ne.length){it=ITER;break} // 動かせる配送先がない時は終了（このままだと計算が終わらない）
         var a=ne[(r()*ne.length)|0],ra=routes[a],i=(r()*ra.length)|0,p=r(),ch={},b,arr,pos;
         if(!canTrips&&p>=.8)p=r()*.8;
         if(p<.45){
