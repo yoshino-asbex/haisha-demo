@@ -1,11 +1,13 @@
-import { db, dbKey, sessionWs, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
+import { db, dbKey, KEYS, MAX_BYTES, readBody, recordHistory, sameOrigin, sendJson } from './_lib.js';
+import { requireUser } from './_auth.js';
 
 // One JSON document per key ('plan', 'order', 'dispatch'), saved with an optimistic version check.
 export default async function handler(req, res) {
-  const ws = sessionWs(req);
-  if (!ws) return sendJson(res, 401, { error: 'login required' });
   try {
     const sql = db();
+    const me = await requireUser(req, res, sql, ['admin', 'dispatcher']);
+    if (!me) return;
+    const ws = me.ws;
     if (req.method === 'GET') {
       const key = String(req.query?.key || '');
       if (!KEYS.includes(key)) return sendJson(res, 400, { error: 'unknown key' });

@@ -240,7 +240,7 @@ body{padding-top:0}
 #hs-login .box{background:#fff;border-radius:12px;padding:22px 22px 18px;width:100%;max-width:340px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 #hs-login h2{margin:0 0 6px;font-size:17px}
 #hs-login p{margin:0 0 12px;font-size:13px;color:#555}
-#hs-login input{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px}
+#hs-login input{margin-bottom:8px;width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px}
 #hs-login button{margin-top:10px;width:100%;padding:10px;font-size:15px;font-weight:700}
 #hs-login .wsl{display:block;font-size:13px;margin:0 0 6px}#hs-login .wsl input{width:auto;padding:0;margin-right:6px}
 #hs-login .err{color:#b91c1c;font-size:13px;min-height:18px;margin-top:6px}
@@ -260,7 +260,7 @@ body{padding-top:0}
 <div id="faxprint"></div>
 <div id="hs-hist"><div class="box"><h2>保存の履歴</h2><p>保存のたびに記録されます（新しい順・各30件まで表示）。「戻す」で、その時点の内容に戻せます。</p><div id="hs-hist-list" class="small">読み込み中…</div><button type="button" id="hs-hist-close">閉じる</button></div></div>
 <div id="drv"></div>
-<div id="hs-login"><form class="box" id="hs-form"><h2>ログイン</h2><p>入力した内容を保存するため、合言葉を入れてください。</p><input type="text" name="username" autocomplete="username" value="haisha-demo" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><label class="wsl"><input type="radio" name="hs-ws" value="demo" checked> デモ用のデータ</label><label class="wsl"><input type="radio" name="hs-ws" value="trial"> お試し用のデータ（デモと別に保存）</label><input type="password" id="hs-pass" name="password" autocomplete="current-password" placeholder="合言葉"><div class="err" id="hs-err"></div><button type="submit">ログイン</button></form></div>
+<div id="hs-login"><form class="box" id="hs-form"><h2 id="hs-title">ログイン</h2><p id="hs-lead">利用者ごとのログインIDとパスワードを入れてください。</p><div id="hs-setup" hidden><input type="password" id="hs-pass-code" autocomplete="off" placeholder="これまでの合言葉"><input type="text" id="hs-name" autocomplete="name" placeholder="管理者の名前"></div><input type="text" id="hs-user" name="username" autocomplete="username" placeholder="ログインID"><input type="password" id="hs-pass" name="password" autocomplete="current-password" placeholder="パスワード"><label class="wsl"><input type="radio" name="hs-ws" value="demo" checked> デモ用のデータ</label><label class="wsl"><input type="radio" name="hs-ws" value="trial"> お試し用のデータ（デモと別に保存）</label><div class="err" id="hs-err"></div><button type="submit">ログイン</button></form></div>
   <header class="appbar">
     <div class="appbar-in">
       <h1>自動配車デモ <span id="hsstat"></span></h1>
@@ -2116,7 +2116,7 @@ function drvOpen(vi){
     });
     h+='<div class="dc dsys">帰着予定 <b>'+hm(x.finish)+'</b>　走行 '+x.dist.toFixed(0)+'km</div>';
   }
-  h+='<div class="dact"><button type="button" data-drv-copy="'+vi+'">文面をコピー</button> <a class="lnkbtn" href="sms:?&body='+encodeURIComponent(drvText(vi))+'">SMSで送る</a></div><p class="small mut">ドライバー本人のスマホで見るときは、この画面のURL（最後が #driver='+(vi+1)+'）をひらいて合言葉を入れます。</p>';
+  h+='<div class="dact"><button type="button" data-drv-copy="'+vi+'">文面をコピー</button> <a class="lnkbtn" href="sms:?&body='+encodeURIComponent(drvText(vi))+'">SMSで送る</a></div><p class="small mut">ドライバー本人のスマホで見るときは、「閲覧のみ」のアカウントでログインします。</p>';
   o.innerHTML=h;o.className='on';DP.vi=vi;
 }
 document.addEventListener('click',function(ev){
@@ -2134,10 +2134,10 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='drv-sel')drvOpen(+ev.target.value)});
 
-function hsWhere(){return (typeof HS!=='undefined'&&HS&&HS.on)?'入力した内容はサーバーに保存されます（合言葉でログインした人だけが見られます）。':'入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。'}
+function hsWhere(){return (typeof HS!=='undefined'&&HS&&HS.on)?'入力した内容はサーバーに保存されます（ログインした利用者だけが見られます）。':'入力した内容はこのブラウザにだけ保存されます（サーバーには送りません）。'}
 /* ===== サーバー保存（Vercel + Neon）。/api が無い環境（GitHub Pages等）ではこれまで通りブラウザ内保存 ===== */
 var HS={on:false,ws:'demo',ver:{plan:0,order:0,dispatch:0},timers:{},busy:{},dirty:{}};var DP={ready:false,src:null,quiet:false,vi:0};
-function hsStat(msg,login){var e=$('hsstat');if(!e)return;if(msg&&HS.ws==='trial'&&msg.charAt(0)!=='<')msg='【お試し用データ】'+msg;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-hist-open">履歴</button> <button type="button" id="hs-bk">バックアップ保存</button> <label class="small" style="cursor:pointer;text-decoration:underline">復元<input type="file" id="hs-rs" accept=".json" hidden></label> <button type="button" id="hs-out">ログアウト</button>':'')):''}
+function hsStat(msg,login){var e=$('hsstat');if(!e)return;if(msg&&HS.ws==='trial'&&msg.charAt(0)!=='<')msg='【お試し用データ】'+msg;e.className=msg?'on':'';e.innerHTML=msg?(msg+(login?' <button type="button" id="hs-hist-open">履歴</button> <button type="button" id="hs-bk">バックアップ保存</button> <label class="small" style="cursor:pointer;text-decoration:underline">復元<input type="file" id="hs-rs" accept=".json" hidden></label> <button type="button" id="hs-pw">パスワード変更</button> <button type="button" id="hs-out">ログアウト</button>':'')):''}
 function hsApi(path,opt){opt=opt||{};opt.credentials='same-origin';return fetch(path,opt)}
 function hsApply(key,data){if(key==='plan'){PLN=data;renderPlan()}else if(key==='dispatch'){dpRestore(data)}else{ORD=data;renderOrder()}}
 function hsCur(key){return key==='plan'?PLN:key==='dispatch'?dpRec():ORD}
@@ -2167,7 +2167,11 @@ function hsPush(key){
   })
 }
 function hsQueue(key){if(!HS.on)return;clearTimeout(HS.timers[key]);hsStat('保存中…',true);HS.timers[key]=setTimeout(function(){hsPush(key)},500)}
-function hsShowLogin(){hsStat('',false);$('hs-login').className='on';setTimeout(function(){$('hs-pass').focus()},50)}
+function hsShowLogin(){hsStat('',false);$('hs-login').className='on';setTimeout(function(){$('hs-user').focus()},50);
+  hsApi('/api/login').then(function(r){return r.json()}).then(function(j){hsSetup=!!j.needsSetup;$('hs-setup').hidden=!hsSetup;
+    $('hs-title').textContent=hsSetup?'最初の管理者を作る':'ログイン';
+    $('hs-lead').textContent=hsSetup?'利用者がまだいません。これまでの合言葉を入れて、管理者のログインIDとパスワード（8文字以上）を決めてください。':'利用者ごとのログインIDとパスワードを入れてください。';
+    $('hs-form').querySelector('button[type=submit]').textContent=hsSetup?'管理者を作ってログイン':'ログイン'}).catch(function(){})}
 function hsStart(){
   HS.on=true;
   var o1=ordSave,p1=plnSave;
@@ -2176,25 +2180,38 @@ function hsStart(){
   hsStat('読み込み中…',true);
   return Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch').catch(function(e){if(e.message==='auth')throw e})}).then(function(){DP.ready=true;hsStat('保存済み（このデータはサーバーに保存されます）',true);dpHash()}).catch(function(e){if(e.message!=='auth')hsStat('読み込みできませんでした（通信を確認）',true)})
 }
-var hsHooked=false;
+var hsHooked=false,hsSetup=false;
+function hsSignedIn(j){
+  HS.ws=j.ws||'demo';HS.user=j.user;$('hs-login').className='';
+  if(window.pilotSignedIn&&pilotSignedIn(j.user)===false)return;
+  if(!hsHooked){hsHooked=true;hsStart()}else{hsStart2()}
+}
 function hsInit(){
   hsApi('/api/me').then(function(r){
-    if(r.status===404||r.status===405){if(/github\.io$/.test(location.host))hsStat('このページの入力は保存されません。保存できる版は <a href="https://haisha-demo-two.vercel.app/">こちら</a>（合言葉が必要です）',false);return}
+    if(r.status===404||r.status===405){if(/github\.io$/.test(location.host))hsStat('このページの入力は保存されません。保存できる版は <a href="https://haisha-demo-two.vercel.app/">こちら</a>（ログインが必要です）',false);return}
     if(r.status===401){hsShowLogin();return}
-    if(r.ok){return r.json().then(function(j){HS.ws=j.ws||'demo';if(!hsHooked){hsHooked=true;hsStart()}})}
+    if(r.ok){return r.json().then(hsSignedIn)}
   }).catch(function(){})
 }
 $('hs-form').addEventListener('submit',function(ev){
   ev.preventDefault();$('hs-err').textContent='';
-  hsApi('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:$('hs-pass').value,ws:(document.querySelector('input[name=hs-ws]:checked')||{}).value||'demo'})}).then(function(r){
-    if(r.ok){return r.json().then(function(j){HS.ws=j.ws||'demo';$('hs-pass').value='';$('hs-login').className='';if(!hsHooked){hsHooked=true;hsStart()}else{hsStart2()}})}
-    else $('hs-err').textContent=r.status===401?'合言葉が違います':'ログインできませんでした'
+  var body={login:$('hs-user').value,password:$('hs-pass').value,ws:(document.querySelector('input[name=hs-ws]:checked')||{}).value||'demo'};
+  if(hsSetup){body.action='setup';body.passcode=$('hs-pass-code').value;body.name=$('hs-name').value}
+  hsApi('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){
+    return r.json().catch(function(){return {}}).then(function(j){
+      if(!r.ok){$('hs-err').textContent=j.error||'ログインできませんでした';return}
+      $('hs-pass').value='';$('hs-pass-code').value='';
+      if(HS.user&&HS.user.id!==j.user.id){location.reload();return}
+      hsSignedIn(j);
+    })
   }).catch(function(){$('hs-err').textContent='通信できませんでした'})
 });
 function hsStart2(){hsStat('読み込み中…',true);Promise.all([hsPull('plan'),hsPull('order')]).then(function(){renderOrder();renderPlan();vhSync();return hsPull('dispatch')}).then(function(){DP.ready=true;hsStat('保存済み',true);dpHash()}).catch(function(){})}
 document.addEventListener('click',function(ev){
-  var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){location.reload()})}
+  var t=ev.target;if(t&&t.id==='hs-out'){hsApi('/api/me',{method:'POST'}).then(function(){hsForget();location.reload()})}
 });
+/* ログアウトした端末に、荷主やドライバーの情報を残さない */
+function hsForget(){try{[PLN_KEY,ORD_KEY].forEach(function(k){localStorage.removeItem(k)})}catch(e){}}
 function hsBackup(){var o={app:'haisha-demo',at:new Date().toISOString(),plan:PLN,order:ORD};saveBlob('配車デモ_バックアップ_'+stamp()+'.json',new Blob([JSON.stringify(o)],{type:'application/json'}))}
 function hsRestore(f){
   var rd=new FileReader();rd.onload=function(){try{
@@ -2222,10 +2239,10 @@ document.addEventListener('click',function(ev){
   }
 });
 document.addEventListener('change',function(ev){var t=ev.target;if(t&&t.id==='hs-rs'&&t.files&&t.files[0]){hsRestore(t.files[0]);t.value=''}});
-hsInit();
 </script>
 <script src="import.js"></script>
 <script src="extras.js"></script>
 <script src="guide.js"></script>
+<script src="pilot.js"></script>
 </body>
 </html>

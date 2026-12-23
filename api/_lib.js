@@ -22,23 +22,23 @@ function sign(payload) {
   return crypto.createHmac('sha256', secret()).update(payload).digest('hex');
 }
 
-export function makeToken(ws = 'demo') {
+export function makeToken(ws, user) {
   const w = WORKSPACES.includes(ws) ? ws : 'demo';
-  const body = String(Date.now() + MAX_AGE_SEC * 1000) + '.' + w;
+  const body = [Date.now() + MAX_AGE_SEC * 1000, w, user.id, user.tokenVer].join('.');
   return body + '.' + sign(body);
 }
 
-// Returns the workspace name ('demo' | 'trial') for a valid token, otherwise null.
+// Returns { ws, uid, ver } for a correctly signed, unexpired token, otherwise null.
 export function verifyToken(token) {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [exp, ws, sig] = parts;
+  if (parts.length !== 5) return null;
+  const [exp, ws, uid, ver, sig] = parts;
   if (!WORKSPACES.includes(ws)) return null;
   const a = Buffer.from(sig);
-  const b = Buffer.from(sign(exp + '.' + ws));
+  const b = Buffer.from(sign([exp, ws, uid, ver].join('.')));
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  return Number(exp) > Date.now() ? ws : null;
+  return Number(exp) > Date.now() ? { ws, uid: Number(uid), ver: Number(ver) } : null;
 }
 
 export function readCookie(req, name) {
@@ -48,15 +48,6 @@ export function readCookie(req, name) {
     if (k === name) return decodeURIComponent(part.slice(part.indexOf('=') + 1).trim());
   }
   return '';
-}
-
-// Workspace of the logged-in session, or null when not logged in.
-export function sessionWs(req) {
-  return verifyToken(readCookie(req, COOKIE));
-}
-
-export function isAuthed(req) {
-  return sessionWs(req) !== null;
 }
 
 // The demo workspace keeps the original keys; other workspaces are prefixed.

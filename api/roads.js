@@ -1,4 +1,5 @@
-import { db, sessionWs, readBody, sameOrigin, sendJson } from './_lib.js';
+import { db, readBody, sameOrigin, sendJson } from './_lib.js';
+import { requireUser } from './_auth.js';
 import { buildMatrix, validPoints } from './_roads.js';
 import { recordUsage, readUsage } from './_usage.js';
 
@@ -54,7 +55,7 @@ function makeIo(sql) {
 
 // POST { points: [[lat, lon], ...] } -> { km: [[...]], stats: { cache, ors, missing }, configured }
 export default async function handler(req, res) {
-  if (!sessionWs(req)) return sendJson(res, 401, { error: 'login required' });
+  if (!(await requireUser(req, res, db(), ['admin', 'dispatcher']))) return;
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' });
   if (!sameOrigin(req)) return sendJson(res, 403, { error: 'forbidden' });
   const body = readBody(req);
