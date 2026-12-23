@@ -89,3 +89,16 @@ test('ドライバーは、承認済みの自分の配送先だけ「完了」�
   assert.equal((await admin('GET', 'approve')).body.reports[0].k, '2:乙');
   assert.ok((await admin('GET', 'audit')).body.items.some((x) => x.action === 'ドライバーの報告'));
 });
+
+test('日付のない承認は配車が差し替わると無効になり、日付のある承認は残る', async () => {
+  const day = (date, ids) => ({ date, nv: 1, ns: 2, names: ['デポ', '甲'], auto: { routes: [ids], un: [] }, man: { routes: [ids], un: [] }, usable: [1], nights: [0], rep: {} });
+  const put = async (days) => { const r = await disp('PUT', 'state', { key: 'dispatch', version: ver, data: { v: 1, kind: 'import', st: 420, md: 780, days } }); ver = r.body.version; };
+  const ok = (d) => admin('POST', 'approve', { day: d, mode: 'auto', sheet: { vehicles: [{ ids: [1], rows: [] }] } });
+  await put([day('import', [1]), day('2099-03-01', [1])]);
+  assert.equal((await ok('import')).status, 200);
+  assert.equal((await ok('2099-03-01')).status, 200);
+  await put([day('2099-03-02', [1])]);
+  const left = (await list()).map((x) => x.day);
+  assert.ok(left.includes('2099-03-01'));
+  assert.ok(!left.includes('import'));
+});

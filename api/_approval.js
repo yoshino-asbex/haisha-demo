@@ -13,7 +13,9 @@ async function revoke(sql, ws, me, a, reason) {
 export async function revokeForDispatch(sql, ws, me, rec) {
   const days = dispatchDays(rec);
   for (const a of await active(sql, ws)) {
-    if (days.has(a.day) && daySignature(rec, a.day, a.mode) !== a.sig) await revoke(sql, ws, me, a, '承認の後に配車の内容が変わりました');
+    // 日付のある承認は、別の日の作業中も残す。日付のないもの（サンプル・日付なしの取り込み）は、配車が差し替わったら無効にする。
+    const changed = days.has(a.day) ? daySignature(rec, a.day, a.mode) !== a.sig : !/^\d{4}-\d\d-\d\d$/.test(a.day);
+    if (changed) await revoke(sql, ws, me, a, '承認の後に配車の内容が変わりました');
   }
 }
 
